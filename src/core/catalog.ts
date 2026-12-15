@@ -10,6 +10,7 @@ import {
   catalogModelFromCustom,
   catalogModelFromOpenAI,
   catalogModelFromOpenRouter,
+  nonChatModel,
   openRouterHidden,
 } from './providers/guidance'
 import type { CatalogModel, ProviderPreset } from './types'
@@ -38,7 +39,7 @@ export function parseCatalog(preset: ProviderPreset, json: unknown): CatalogMode
     } else if (preset.id === 'anthropic') model = catalogModelFromAnthropic(entry)
     else if (preset.id === 'openai') model = catalogModelFromOpenAI(entry)
     else model = catalogModelFromCustom(entry)
-    if (!model || seen.has(model.id)) continue
+    if (!model || nonChatModel(model.id) || seen.has(model.id)) continue
     seen.add(model.id)
     out.push(applyExceptions(preset.id, model))
   }
@@ -46,9 +47,22 @@ export function parseCatalog(preset: ProviderPreset, json: unknown): CatalogMode
   return out
 }
 
+/** The model-list URL. OpenRouter narrows server-side to text output from
+ * endpoints that serve Chat Completions; the id filter in guidance.ts still
+ * catches the chat-served classifiers and media models it keeps. */
+export function modelsUrl(preset: ProviderPreset, baseUrl: string): string {
+  const query = new URLSearchParams()
+  if (preset.id === 'openrouter') {
+    query.set('output_modalities', 'text')
+    query.set('endpoints', '/api/v1/chat/completions')
+  }
+  if (preset.id === 'anthropic') query.set('limit', '1000')
+  const qs = query.toString()
+  return `${baseUrl}${preset.modelsPath}${qs ? `?${qs}` : ''}`
+}
+
 export async function fetchCatalog(preset: ProviderPreset, baseUrl: string, apiKey: string): Promise<CatalogModel[]> {
-  const url = `${baseUrl}${preset.modelsPath}${preset.id === 'anthropic' ? '?limit=1000' : ''}`
-  const res = await fetch(url, { method: 'GET', headers: modelListHeaders(preset, apiKey) })
+  const res = await fetch(modelsUrl(preset, baseUrl), { method: 'GET', headers: modelListHeaders(preset, apiKey) })
   const raw = await res.text()
   let json: unknown = null
   try { json = raw ? JSON.parse(raw) : null } catch { /* keep raw for the error */ }

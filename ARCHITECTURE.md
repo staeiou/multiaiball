@@ -69,9 +69,18 @@ and a provider 400 is a result, kept raw. OpenRouter's catalog names two
 modes with two names: `structured_outputs` is schema enforcement,
 `response_format` alone is JSON-object mode, and "automatic" sends the
 strongest one the model lists. `exceptions.json` is hand-written, carries a
-note and an expiry per entry, and holds two entries. There are no per-model
-rules in code. `scripts/probe/` sends the app's own bodies to real
-endpoints to answer questions the catalogs cannot.
+note and an expiry per entry, and holds one entry. No per-model capability is
+encoded in code. The one id list in code, `nonChatModel` in `guidance.ts`,
+decides only whether an id is a chat model at all: safety classifiers,
+Scaledown extract/summarize and code-apply endpoints, Google's Lyria music
+generator, image/audio generators, embeddings, TTS/transcription and
+rerankers are dropped from every catalog and refused when typed by id. The
+filter is about the endpoint's kind, never about what one chat model accepts.
+OpenRouter's list is also narrowed server-side with
+`output_modalities=text&endpoints=/api/v1/chat/completions`; its catalog still
+returns chat-served classifiers and media models, so the id filter remains.
+`scripts/probe/` sends the app's own bodies to real endpoints to answer
+questions the catalogs cannot.
 
 ## Executable invariants
 
@@ -85,7 +94,7 @@ endpoints to answer questions the catalogs cannot.
 ## Rules
 
 - Never store a rendered prompt per call; the frozen run plus a coordinate regenerates it.
-- Never encode a per-model fact in code. Guidance or `exceptions.json`, with provenance.
+- Never encode a per-model capability in code. Guidance or `exceptions.json`, with provenance. The chat-endpoint deny-list in `guidance.ts` says only whether an id is a chat model at all, and applies to every provider.
 - Never rewrite a user's absolute value. Omit and say why, or send and show the 400. The one relative control (thinking effort less/more) maps to each model's own lowest/highest level, printed on the check screen.
 - Python never re-derives what the browser decided.
 - Dependencies over rolled-own code; no machinery for a broader product than this one.

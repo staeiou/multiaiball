@@ -9,6 +9,7 @@ import { parseSheetBytes } from '../core/cases'
 import type { SheetWorkerFailure, SheetWorkerResponse } from '../core/sheet.worker'
 import { buildCompletedDatasets, buildModelReport, buildRows, download, fileStamp, plainColumns, toCSV, toJSONL, toXLSX, XLSX_MIME } from '../core/export'
 import { freezeRun } from '../core/freeze'
+import { nonChatModel } from '../core/providers/guidance'
 import { presetById } from '../core/providers/presets'
 import { buildBundleZip, ZIP_MIME } from '../core/py'
 import { sha256Hex } from '../core/render'
@@ -55,7 +56,7 @@ export class Actions {
         d.session.catalogNote = `${catalog.length} models loaded${preset.keyRequired && !d.session.apiKey ? ' — add your API key to run' : ''}`
         // Models the user had selected that this catalog does not list stay
         // selected (typed by id) only for custom endpoints; elsewhere they go.
-        d.state.selected = d.state.selected.filter(s => catalog.some(m => m.id === s.id) || preset.id === 'custom')
+        d.state.selected = d.state.selected.filter(s => !nonChatModel(s.id) && (catalog.some(m => m.id === s.id) || preset.id === 'custom'))
       })
     } catch (error) {
       this.store.update(d => {

@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
 import { ANTHROPIC_MODELS, OPENAI_MODELS, OPENROUTER_MODELS } from '../../tests/e2e/fixtures/catalogs'
-import { parseCatalog } from './catalog'
+import { modelsUrl, parseCatalog } from './catalog'
 import { manualCatalogModel } from './providers/guidance'
 import { presetById } from './providers/presets'
 
 describe('parseCatalog', () => {
+  it('asks OpenRouter for text output served by Chat Completions, and Anthropic for the whole tree', () => {
+    expect(modelsUrl(presetById('openrouter'), 'https://openrouter.ai'))
+      .toBe('https://openrouter.ai/api/v1/models?output_modalities=text&endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions')
+    expect(modelsUrl(presetById('anthropic'), 'https://api.anthropic.com'))
+      .toBe('https://api.anthropic.com/v1/models?limit=1000')
+    expect(modelsUrl(presetById('openai'), 'https://api.openai.com')).toBe('https://api.openai.com/v1/models')
+  })
   it('OpenAI: keeps chat ids, drops non-chat and Responses-only ids, resolves dated snapshots to models.dev', () => {
     const models = parseCatalog(presetById('openai'), OPENAI_MODELS)
     expect(models.map(m => m.id)).toEqual(['gpt-4.1-mini', 'gpt-5', 'gpt-5-2025-08-07'])
@@ -55,12 +62,29 @@ describe('parseCatalog', () => {
   })
 
   it('exceptions.json overrides the catalog for the models it names, with the override source', () => {
-    const seed = manualCatalogModel('openrouter', 'bytedance-seed/seed-2.0-code')
+    const seed = manualCatalogModel('openrouter', 'bytedance-seed/seed-2.0-code')!
     expect(seed.guidance.structuredOutput).toEqual({ value: false, source: 'override' })
     expect(seed.guidance.jsonObject.source).toBe('unknown')
-    const nano = manualCatalogModel('openrouter', 'google/gemini-2.5-flash-image')
-    expect(nano.guidance.structuredOutput).toEqual({ value: false, source: 'override' })
-    expect(nano.guidance.jsonObject).toEqual({ value: false, source: 'override' })
-    expect(manualCatalogModel('openrouter', 'openai/gpt-5').guidance.structuredOutput.source).toBe('unknown')
+    expect(manualCatalogModel('openrouter', 'openai/gpt-5')!.guidance.structuredOutput.source).toBe('unknown')
+  })
+
+  it('drops ids that are not chat models, for every provider and for a typed id', () => {
+    const nonChat = [
+      'meta-llama/llama-guard-4-12b',
+      'scaledown/extract-2',
+      'scaledown/summarize-2',
+      'google/lyria-3-pro-preview',
+      'google/gemini-2.5-flash-image',
+      'openai/gpt-audio',
+      'nvidia/nemotron-3.5-content-safety',
+      'openai/gpt-oss-safeguard-20b',
+      'morph/morph-v3-large',
+      'relace/relace-apply-3',
+      'text-embedding-3-small',
+    ]
+    expect(parseCatalog(presetById('openrouter'), { data: nonChat.map(id => ({ id })) })).toEqual([])
+    expect(nonChat.map(id => manualCatalogModel('openrouter', id))).toEqual(nonChat.map(() => null))
+    const custom = parseCatalog(presetById('custom'), { data: [...nonChat.map(id => ({ id })), { id: 'llama3.2:latest' }] })
+    expect(custom.map(m => m.id)).toEqual(['llama3.2:latest'])
   })
 })

@@ -64,6 +64,7 @@ describe.skipIf(!enabled)('live probe: the app\'s own bodies against real endpoi
       try { catalog = await fetchCatalog(preset, preset.baseUrl, key) } catch (error) { records.push({ provider: preset.id, model: '*', variant: 'catalog', sent: [], status: undefined, ok: false, error: (error as Error).message }); continue }
       for (const id of wanted) {
         const model = catalog.find(m => m.id === id) ?? manualCatalogModel(preset.id as ProviderId, id)
+        if (!model) { records.push({ provider: preset.id, model: id, variant: 'target', sent: [], status: undefined, ok: false, error: 'not a chat model; skipped' }); continue }
         const inCatalog = catalog.some(m => m.id === id)
         for (const variant of VARIANTS) {
           const frozenModel = buildFrozenModel({ preset, baseUrl: preset.baseUrl, model, shared: variant.shared, settings: { extras: variant.extras ?? {} }, contract: variant.contract ? CONTRACT : null, hasSystem: false })

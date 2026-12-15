@@ -1,11 +1,8 @@
-import { existsSync } from 'node:fs'
 import { defineConfig } from '@playwright/test'
 
 // The app runs against a local stub provider (dev/stub-server.mjs) hardwired
 // to http://localhost:8787 in the mock spec. Live specs are opt-in: they only
 // run when the matching E2E_*_API_KEY env var is set (see tests/e2e/live.spec.ts).
-
-const chromiumPath = existsSync('/snap/bin/chromium') ? '/snap/bin/chromium' : undefined
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -15,7 +12,6 @@ export default defineConfig({
   retries: 0,
   use: {
     baseURL: 'http://localhost:5173',
-    launchOptions: chromiumPath ? { executablePath: chromiumPath, args: ['--no-sandbox'] } : undefined,
   },
   webServer: [
     {

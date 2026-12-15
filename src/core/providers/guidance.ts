@@ -49,6 +49,27 @@ const EXCEPTIONS = (exceptions as { entries: ExceptionEntry[] }).entries
 
 const fact = <T>(value: T, source: FactSource): Fact<T> => ({ value, source })
 
+// Model ids a text chat run cannot use. This is not guidance about what a
+// model accepts; it is whether the endpoint is a chat model at all. Kept to
+// families whose ids and vendor paths say it plainly: safety/moderation
+// classifiers, Scaledown's extract/summarize and the code-apply endpoints,
+// Google's music generator, image/audio generators, embeddings, TTS and
+// transcription, rerankers.
+const NON_CHAT: readonly RegExp[] = [
+  /llama-guard/i,
+  /^scaledown\/(?:extract|summarize)/i,
+  /^google\/[^/]*lyria/i,
+  /(?:^|[/_.-])(?:embed(?:ding)?|rerank|whisper|tts|speech|transcri(?:be|ption)|moderation)(?:$|[/_.-])/i,
+  /(?:^|[/_.-])(?:image|dall-e|audio)(?:$|[/_.-])/i,
+  /content-safety|safeguard/i,
+  /^(?:morph|relace)\//i,
+]
+
+/** True for a catalog id this app's text-chat run cannot use. */
+export function nonChatModel(id: string): boolean {
+  return NON_CHAT.some(pattern => pattern.test(id))
+}
+
 export function unknownGuidance(): ModelGuidance {
   return {
     temperature: fact<Tri>('unknown', 'unknown'),
@@ -166,7 +187,7 @@ export function catalogModelFromOpenRouter(entry: JsonRecord): CatalogModel | nu
 
 /** Rows OpenRouter serves that a chat run cannot use. */
 export function openRouterHidden(id: string): boolean {
-  return /:batch(?:$|[-:])/i.test(id) || id.startsWith('openrouter/')
+  return nonChatModel(id) || /:batch(?:$|[-:])/i.test(id) || id.startsWith('openrouter/')
 }
 
 // --- Anthropic's live catalog -------------------------------------------------
@@ -234,8 +255,10 @@ export function applyExceptions(provider: ProviderId, model: CatalogModel): Cata
   return { ...model, guidance: g }
 }
 
-/** A model the user typed by id, absent from the loaded catalog. */
-export function manualCatalogModel(provider: ProviderId, id: string): CatalogModel {
+/** A model the user typed by id, absent from the loaded catalog. Null when the
+ * id names something that is not a chat model, so the caller can say so. */
+export function manualCatalogModel(provider: ProviderId, id: string): CatalogModel | null {
+  if (nonChatModel(id)) return null
   let model: CatalogModel
   if (provider === 'openai') model = { id, guidance: guidanceFromModelsDev('openai', id) }
   else if (provider === 'anthropic') model = { id, guidance: guidanceFromModelsDev('anthropic', id) }

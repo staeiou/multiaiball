@@ -4,6 +4,7 @@
 // never persisted here (results go to runstore.ts, per call, as they finish).
 
 import type { ColumnRole, ContractAuthoring, ModelSettings, ProviderId, SharedParams } from './core/types'
+import { nonChatModel } from './core/providers/guidance'
 
 export const STATE_KEY = 'multiaiball:state:v3'
 export const KEY_SESSION_KEY = 'multiaiball:key:session:v3'
@@ -96,7 +97,7 @@ export function loadState(): PersistedState {
     const merged: PersistedState = { ...defaultState(), ...parsed, shared: { ...defaultShared(), ...(parsed.shared ?? {}) } }
     if (!Array.isArray(merged.selected)) merged.selected = []
     merged.selected = merged.selected
-      .filter(s => s && typeof s === 'object' && typeof (s as SelectedModel).id === 'string')
+      .filter(s => s && typeof s === 'object' && typeof (s as SelectedModel).id === 'string' && !nonChatModel((s as SelectedModel).id))
       .map(s => ({ id: s.id, settings: { ...(s.settings ?? {}), extras: s.settings?.extras ?? {} } }))
     return merged
   } catch {

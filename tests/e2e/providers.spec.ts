@@ -43,7 +43,7 @@ async function mockProviders(page: Page): Promise<Record<string, Seen>> {
   })
   await page.route('https://openrouter.ai/**', route => {
     const url = route.request().url()
-    if (url.endsWith('/api/v1/models')) return json(route, 200, OPENROUTER_MODELS)
+    if (url.includes('/api/v1/models')) return json(route, 200, OPENROUTER_MODELS)
     if (url.endsWith('/api/v1/endpoints/zdr')) return json(route, 200, { data: [{ model_id: 'anthropic/claude-sonnet-4.5' }] })
     const body = route.request().postDataJSON() as Record<string, unknown>
     seen.openrouter.bodies.push(body)

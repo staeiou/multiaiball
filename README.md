@@ -23,6 +23,8 @@ Four ways to reach models, one at a time per run:
 - **Anthropic** directly.
 - **Any server that speaks the OpenAI Chat Completions format**: Ollama, vLLM, llama.cpp, LM Studio, a lab proxy. Paste the base URL; a key is optional.
 
+Only chat models are listed. Safety and moderation classifiers (`llama-guard` and similar), `scaledown/extract*` and `scaledown/summarize*`, Google's Lyria music generator, image and audio generators, embeddings, transcription, and rerankers are dropped from every catalog and refused if typed by id.
+
 The app never guesses what a model accepts from its name. Whether a model takes a temperature, has a thinking-effort dial, or enforces a JSON schema comes from that provider's own catalog (OpenRouter, Anthropic) or from the open [models.dev](https://models.dev) registry (for OpenAI, whose catalog lists only ids), and the "Check & run" screen shows, per model and per setting, what will be sent and where that decision came from. When the information is missing, the setting is left off and the screen says so. A provider that rejects a request produces a visible error on that row with the provider's own message, never a silent rewrite.
 
 ## Settings, in words
@@ -68,6 +70,7 @@ Requires Node 18 or newer. The build is a static site with no backend, with rela
 ```bash
 npm run typecheck    # strict TypeScript
 npm test             # unit and integration tests (vitest), including the Python parity check
+npx playwright install chromium   # once, if Playwright's browser is not installed
 npm run test:e2e     # browser flows against the local stub and mocked providers (Playwright)
 npm run check        # all three
 npm run stub         # the local mock provider on :8787, for manual use

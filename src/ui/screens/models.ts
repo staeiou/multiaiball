@@ -58,6 +58,7 @@ export function buildModelsScreen(store: Store, actions: Actions): Screen {
   const available = h('div', { class: 'model-list' })
   const manualId = h('input', { class: 'input', placeholder: 'Add a model by id (works even if the list is empty)' })
   const manualAdd = h('button', { class: 'btn', type: 'button' }, 'Add')
+  const manualNote = h('span', { class: 'muted small', 'data-field': 'manualNote' })
   const selected = h('div', { class: 'selected-list' })
   const listFacts = h('span', { class: 'muted small' })
   const selectedFacts = h('span', { class: 'muted small' })
@@ -74,7 +75,7 @@ export function buildModelsScreen(store: Store, actions: Actions): Screen {
       search,
       h('div', { class: 'model-filters' }, h('label', { class: 'checkbox-row' }, hideFree, ' Hide :free routes'), zdrRow),
       h('div', { class: 'model-list-wrap' }, available),
-      h('div', { class: 'manual-row' }, manualId, manualAdd),
+      h('div', { class: 'manual-row' }, manualId, manualAdd, manualNote),
     ),
     h('div', { class: 'pane-splitter', role: 'separator', 'aria-hidden': 'true' }),
     h('div', { class: 'selected-col' },
@@ -118,9 +119,15 @@ export function buildModelsScreen(store: Store, actions: Actions): Screen {
   const addManual = (): void => {
     const id = manualId.value.trim()
     if (!id) return
+    const model = manualCatalogModel(store.state.providerId, id)
+    if (!model) {
+      manualNote.textContent = `${id} is not a chat model, so it is not added.`
+      return
+    }
+    manualNote.textContent = ''
     store.update(d => {
       if (!d.session.catalog.some(m => m.id === id)) {
-        d.session.catalog.push(manualCatalogModel(d.state.providerId, id))
+        d.session.catalog.push(model)
         if (!d.session.catalogKey) d.session.catalogKey = `${d.state.providerId}|${d.state.customBase.trim().replace(/\/+$/, '')}`
       }
       if (!d.state.selected.some(s => s.id === id)) d.state.selected.push({ id, settings: { extras: {} } })
@@ -128,6 +135,7 @@ export function buildModelsScreen(store: Store, actions: Actions): Screen {
     manualId.value = ''
   }
   manualAdd.addEventListener('click', addManual)
+  manualId.addEventListener('input', () => { manualNote.textContent = '' })
   manualId.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); addManual() } })
   clearSel.addEventListener('click', () => store.update(d => { d.state.selected = [] }))
   // The budget is for the whole run: what is already selected counts, and
