@@ -7,6 +7,10 @@
 // few distinct values (a 1–5 score) each value is its own bucket in numeric
 // order; otherwise equal-width bins. A multi-choice answer (an array) counts
 // once per choice.
+//
+// The categorical path takes a `fold` flag: case and punctuation stop separating
+// answers, so "Civic", "civic" and "civic." count as one. It counts, it does not
+// rewrite: exports and the run itself keep the answers as they came back.
 
 export type FieldKind = 'categorical' | 'numeric'
 
@@ -60,6 +64,17 @@ function label(value: unknown): string {
   return String(value)
 }
 
+const PUNCTUATION = /\p{P}/gu
+
+/** The key two answers share when case and punctuation are ignored: lower-cased,
+ * without punctuation, spaces collapsed. Stripping punctuation leaves gaps
+ * ("well - known"), so they close; a value that is nothing but punctuation
+ * keeps its own spelling rather than becoming an empty bucket. */
+export function foldCaseAndPunctuation(value: string): string {
+  const folded = value.toLowerCase().replace(PUNCTUATION, '').replace(/\s+/g, ' ').trim()
+  return folded === '' ? value.trim() : folded
+}
+
 /** Short number for a bin edge or a statistic. */
 export function formatNumber(n: number): string {
   if (Number.isInteger(n)) return String(n)
@@ -83,11 +98,12 @@ export function inferKind(items: readonly BreakdownItem[]): FieldKind {
   return present.every(i => asNumber(i.value) !== null) ? 'numeric' : 'categorical'
 }
 
-export function breakdown(items: readonly BreakdownItem[], kind: FieldKind, models: readonly string[]): Breakdown {
-  return kind === 'numeric' ? numericBreakdown(items, models) : categoricalBreakdown(items, models)
+/** `fold` applies to the categorical path only: see foldCaseAndPunctuation. */
+export function breakdown(items: readonly BreakdownItem[], kind: FieldKind, models: readonly string[], fold = false): Breakdown {
+  return kind === 'numeric' ? numericBreakdown(items, models) : categoricalBreakdown(items, models, fold)
 }
 
-function categoricalBreakdown(items: readonly BreakdownItem[], models: readonly string[]): Breakdown {
+function categoricalBreakdown(items: readonly BreakdownItem[], models: readonly string[], fold: boolean): Breakdown {
   // (model, label) pairs; an array answer contributes one pair per element.
   const pairs: Array<{ model: string; label: string }> = []
   let answered = 0
@@ -95,7 +111,7 @@ function categoricalBreakdown(items: readonly BreakdownItem[], models: readonly 
     if (isBlank(item.value)) continue
     answered++
     const values = Array.isArray(item.value) ? item.value : [item.value]
-    for (const v of values) if (!isBlank(v)) pairs.push({ model: item.model, label: label(v) })
+    for (const v of values) if (!isBlank(v)) pairs.push({ model: item.model, label: fold ? foldCaseAndPunctuation(label(v)) : label(v) })
   }
   const totals = new Map<string, number>()
   for (const p of pairs) totals.set(p.label, (totals.get(p.label) ?? 0) + 1)

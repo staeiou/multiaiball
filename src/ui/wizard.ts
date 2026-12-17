@@ -26,12 +26,20 @@ export interface WizardHost {
    * loaded, I picked one, nothing happens" happens. */
   blocker: HTMLElement
   gate: Gate
+  /** A step that can always be opened, whatever the gates say. The results of
+   * a frozen run are a fact, not a draft: going back to edit the prompt must
+   * not strand them behind a forward-only rail. */
+  reachable?(step: number): boolean
   /** Called on every settled step change (review render, results render). */
   onStep?(step: number): void
 }
 
 export class Wizard {
   private current = 0
+  /** The furthest step this visit has shown. Revisiting it is always allowed:
+   * a gate protects the run, not the reader's ability to look back. */
+  private maxReached = 0
+  private chips: HTMLButtonElement[] = []
 
   constructor(private host: WizardHost) {
     host.back.addEventListener('click', () => this.goTo(this.current - 1))
@@ -46,12 +54,19 @@ export class Wizard {
     return this.current
   }
 
+  /** A step may be opened if it is behind us, was already shown, is always
+   * reachable, or is the next one and its gate passes. */
+  private canGo(step: number): boolean {
+    if (step <= this.current || step <= this.maxReached) return true
+    if (this.host.reachable?.(step)) return true
+    return step === this.current + 1 && this.host.gate(this.current).ok
+  }
+
   goTo(step: number): void {
-    // Forward jumps must satisfy the stage they leave, not the one they enter
-    // — otherwise the chip rail lets a user into a stage its own gates would
-    // then block.
-    if (step > this.current && !this.host.gate(this.current).ok) return
-    this.current = Math.max(0, Math.min(WIZARD_STEPS.length - 1, step))
+    const target = Math.max(0, Math.min(WIZARD_STEPS.length - 1, step))
+    if (target > this.current && !this.canGo(target)) return
+    this.current = target
+    this.maxReached = Math.max(this.maxReached, target)
     if (typeof location !== 'undefined') history.replaceState(null, '', `#/${STEP_SLUGS[this.current]}`)
     this.render()
     this.host.onStep?.(this.current)
@@ -87,17 +102,30 @@ export class Wizard {
       if (el.classList.contains('active')) el.scrollTop = 0
     })
     this.refresh()
+    // On a narrow screen the rail is wider than the header; keep the step you
+    // are on in view instead of leaving it somewhere off to the right.
+    if (typeof matchMedia === 'function' && matchMedia('(max-width: 780px)').matches) {
+      this.chips[this.current]?.scrollIntoView({ block: 'nearest', inline: 'center' })
+    }
   }
 
+  /** Built once and patched from then on: this ran on every store
+   * notification, so a chip holding keyboard focus was replaced under the
+   * user's hands. (INVARIANT 4.) */
   private renderChips(): void {
-    this.host.nav.replaceChildren(...WIZARD_STEPS.map((label, i) => {
-      const chip = h('button', {
-        class: `step-chip ${i === this.current ? 'active' : ''} ${i < this.current ? 'done' : ''}`,
-        type: 'button',
-        disabled: i > this.current || (i === this.current + 1 && !this.host.gate(this.current).ok),
-      }, `${i + 1}. ${label}`)
-      chip.addEventListener('click', () => this.goTo(i))
-      return chip
-    }))
+    if (this.chips.length !== WIZARD_STEPS.length) {
+      this.chips = WIZARD_STEPS.map((label, i) => {
+        const chip = h('button', { class: 'step-chip', type: 'button' }, `${i + 1}. ${label}`)
+        chip.addEventListener('click', () => this.goTo(i))
+        return chip
+      })
+      this.host.nav.replaceChildren(...this.chips)
+    }
+    this.chips.forEach((chip, i) => {
+      chip.className = `step-chip${i === this.current ? ' active' : ''}${i < this.current ? ' done' : ''}`
+      chip.disabled = !this.canGo(i)
+      if (i === this.current) chip.setAttribute('aria-current', 'step')
+      else chip.removeAttribute('aria-current')
+    })
   }
 }

@@ -88,7 +88,12 @@ questions the catalogs cannot.
 - `run.test.ts` INVARIANT 2: the string `fetch` receives is `renderCall(...).bodyString`; its SHA-256 is on the row.
 - `py.test.ts` INVARIANT 3: Python's `body_for(index)` equals the browser's body after canonical JSON for every coordinate; task counts match.
 - `parsers-python.test.ts`: the Python parser twin passes the same corpus.
-- `tests/e2e/app.spec.ts`: thirteen flows against `dev/stub-server.mjs`; `tests/e2e/providers.spec.ts`: OpenAI, Anthropic and OpenRouter mocked at the network edge with their real catalog shapes (`tests/e2e/fixtures/catalogs.ts`), checking guidance, the check screen and each wire shape.
+- `tests/e2e/invariants.spec.ts` INVARIANT 4: a store update never detaches
+  the focused element. `refresh()` may patch a control but may not replace
+  one the user is in; the details body, the column grid and the step rail all
+  rebuilt themselves on every notification, and each one yanked focus out
+  from under whoever was typing or tabbing.
+- `tests/e2e/app.spec.ts`: nineteen flows against `dev/stub-server.mjs`; `tests/e2e/providers.spec.ts`: OpenAI, Anthropic and OpenRouter mocked at the network edge with their real catalog shapes (`tests/e2e/fixtures/catalogs.ts`), checking guidance, the check screen and each wire shape.
 - `tests/e2e/live.spec.ts` (opt-in, keyed): one refusing model per provider, temperature omitted per guidance, run answers.
 
 ## Rules

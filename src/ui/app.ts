@@ -65,6 +65,9 @@ function init(): void {
       const gate = stageGate(step, { state: store.state, session: store.session })
       return { ok: gate.ok, why: gate.why, canRun: false }
     },
+    // A finished run is a result you already paid for; it stays one click
+    // away after you go back to edit the draft.
+    reachable: step => step === screens.length - 1 && Boolean(store.session.frozen),
     onStep: step => {
       screens[step]?.refresh({ state: store.state, session: store.session })
     },

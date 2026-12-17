@@ -24,7 +24,9 @@ export function parseSheetBytes(data: ArrayBuffer, filename = ''): SheetData {
   if (lower.endsWith('.json') || lower.endsWith('.jsonl') || lower.endsWith('.ndjson')) {
     return parseJsonRows(new TextDecoder().decode(data), filename)
   }
-  const workbook = XLSX.read(data, { type: 'array' })
+  // cellDates: left off, a date cell arrives as an Excel serial (46084.666),
+  // which then reads as a number to every guess, prompt and export downstream.
+  const workbook = XLSX.read(data, { type: 'array', cellDates: true })
   const first = workbook.SheetNames[0]
   if (!first) return { name: filename, columns: [], rows: [] }
   const raw = XLSX.utils.sheet_to_json(workbook.Sheets[first]!, { defval: '', raw: true }) as Array<Record<string, unknown>>
@@ -36,11 +38,23 @@ export function parseSheetBytes(data: ArrayBuffer, filename = ''): SheetData {
       const key = rawKey.trim()
       if (!key) continue
       if (!columns.includes(key)) columns.push(key)
-      row[key] = value
+      row[key] = value instanceof Date ? isoDateTime(value) : value
     }
     rows.push(row)
   }
   return { name: first === 'Sheet1' && filename ? filename : first, columns, rows }
+}
+
+
+/** Excel dates carry no timezone. Render one the way the sheet shows it —
+ * local calendar date and time — rather than shifting the day to UTC. */
+function isoDateTime(value: Date): string {
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  // An Excel date is a fraction of a day, so 13:45:05 round-trips as
+  // 13:45:04.999. Round to the second the sheet displays rather than carry
+  // that noise into a prompt.
+  const at = new Date(Math.round(value.getTime() / 1000) * 1000)
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
 }
 
 export function parseJsonRows(text: string, filename: string): SheetData {

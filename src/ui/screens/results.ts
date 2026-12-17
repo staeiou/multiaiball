@@ -28,9 +28,12 @@ const STATUS_RANK: Record<CallRow['status'], number> = { ok: 0, error: 1, runnin
 type SortDir = 'asc' | 'desc'
 
 export function buildResultsScreen(store: Store, actions: Actions): Screen {
-  const status = h('span', { class: 'muted small status-line' })
+  const status = h('span', { class: 'muted small status-line', role: 'status', 'aria-live': 'polite' })
   const tally = h('div', { class: 'run-tally' })
-  const progress = h('div', { class: 'progress' }, h('div', { class: 'progress-ok' }), h('div', { class: 'progress-err' }), h('div', { class: 'progress-running' }))
+  // Three bars, but one meaning: how many calls are finished. Nothing
+  // announced this before, so a run in progress was silent to a screen reader.
+  const progress = h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Calls finished', 'aria-valuemin': '0' },
+    h('div', { class: 'progress-ok' }), h('div', { class: 'progress-err' }), h('div', { class: 'progress-running' }))
   const pause = h('button', { class: 'btn', type: 'button' }, 'Pause')
   const resume = h('button', { class: 'btn', type: 'button' }, 'Resume')
   const cancel = h('button', { class: 'btn', type: 'button' }, 'Cancel')
@@ -118,6 +121,9 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
 
   let sort: { key: string; dir: SortDir } | null = null
   let breakdownKey: string | null = null
+  // Whether the breakdown graph ignores case and punctuation. A way of looking,
+  // like the sort: in the closure, never in the run.
+  let foldCase = false
 
   function sortValue(frozen: FrozenRun, row: CallRow, key: string): number | string | null {
     if (key === 'case') return row.coord.caseIndex
@@ -156,7 +162,11 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
     const active = sort?.key === key
     const sortBtn = h('button', { class: `th-sort${active ? ' active' : ''}`, type: 'button', title: 'Sort by this column (again to flip, a third time to clear)' }, text, active ? (sort!.dir === 'asc' ? ' ▲' : ' ▼') : '')
     sortBtn.addEventListener('click', () => { sort = !active ? { key, dir: 'asc' } : sort!.dir === 'asc' ? { key, dir: 'desc' } : null; renderTable(current()) })
-    const cellEl = h('th', { class: opts.center ? 'center' : '' }, sortBtn)
+    const cellEl = h('th', {
+      class: opts.center ? 'center' : '',
+      scope: 'col',
+      'aria-sort': !active ? 'none' : sort!.dir === 'asc' ? 'ascending' : 'descending',
+    }, sortBtn)
     if (opts.breakdown) {
       const btn = h('button', { class: `th-breakdown${breakdownKey === key ? ' active' : ''}`, type: 'button', title: 'How the answers in this column are distributed, over the rows shown' }, '▤')
       btn.addEventListener('click', () => { breakdownKey = breakdownKey === key ? null : key; renderTable(current()) })
@@ -263,7 +273,17 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
       h('td', { class: `result-long ${row.status === 'error' ? 'err-text' : ''}` }, text.length > 240 ? `${text.slice(0, 240)}…` : text),
       h('td', { class: 'center' }, formatUsd(row.costUsd ?? row.estimatedCostUsd)),
     )
+    // The row is the control: without this the answer, the reasoning and the
+    // exact request behind them were reachable only with a mouse.
+    tr.tabIndex = 0
+    tr.setAttribute('role', 'button')
+    tr.setAttribute('aria-label', `${c.label}, ${model.id}, ${statusLabel(row)}. Open the answer.`)
     tr.addEventListener('click', () => openDetail(frozen, row, index))
+    tr.addEventListener('keydown', ev => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return
+      ev.preventDefault()
+      openDetail(frozen, row, index)
+    })
     return tr
   }
 
@@ -271,6 +291,9 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
    * as bars, and a per-model table when the run has more than one model.
    * Rendered on every refresh, so it follows a run live. */
   function renderBreakdown(frozen: FrozenRun, allRows: number): void {
+    // Every refresh rebuilds this panel while a run is live, so where the
+    // keyboard was has to be read before the old controls are dropped.
+    const foldHadFocus = document.activeElement?.classList.contains('breakdown-fold') ?? false
     breakdownBox.replaceChildren()
     breakdownBox.hidden = breakdownKey === null
     if (breakdownKey === null) return
@@ -281,12 +304,20 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
     const items = visibleRows.map(({ row }) => ({ model: models[row.coord.modelIndex]!, value: isStatus ? statusLabel(row) : row.status === 'ok' ? parsedValue(row, name) : null }))
     const field = frozen.contract?.fields.find(f => f.name === name)
     const kind: FieldKind = isStatus ? 'categorical' : field ? (field.type === 'number' || field.type === 'integer' ? 'numeric' : 'categorical') : inferKind(items)
-    const b = breakdown(items, kind, models)
+    const b = breakdown(items, kind, models, foldCase)
     const close = h('button', { class: 'minibtn', type: 'button' }, 'Close')
     close.addEventListener('click', () => { breakdownKey = null; renderTable(current()) })
+    // The graph counts what it was given; this makes spellings of the same
+    // answer count once. Offered where spelling can separate answers: an answer
+    // column read as categories, not the status column or a numeric one.
+    const fold = !isStatus && kind === 'categorical'
+      ? h('button', { class: `minibtn breakdown-fold${foldCase ? ' active' : ''}`, type: 'button', 'aria-pressed': String(foldCase), title: 'Count “Civic”, “civic” and “civic.” as the same answer' }, 'Ignore case & punctuation')
+      : null
+    if (fold) fold.addEventListener('click', () => { foldCase = !foldCase; renderTable(current()) })
     const filtered = visibleRows.length !== allRows
     breakdownBox.append(h('div', { class: 'breakdown-head' }, h('strong', {}, name),
-      h('span', { class: 'muted small' }, `${b.answered.toLocaleString()} of ${b.total.toLocaleString()} calls${filtered ? ' shown (filters apply)' : ''} have an answer`), close))
+      h('span', { class: 'muted small' }, `${b.answered.toLocaleString()} of ${b.total.toLocaleString()} calls${filtered ? ' shown (filters apply)' : ''} have an answer`), fold, close))
+    if (foldHadFocus) fold?.focus()
     if (b.stats) breakdownBox.append(h('p', { class: 'breakdown-stats' }, `min ${formatNumber(b.stats.min)} · median ${formatNumber(b.stats.median)} · mean ${formatNumber(b.stats.mean)} · max ${formatNumber(b.stats.max)}`))
     if (b.answered === 0) { breakdownBox.append(h('p', { class: 'muted small' }, 'Nothing has come back yet.')); return }
     const most = Math.max(1, ...b.values.map(v => v.count))
@@ -384,6 +415,9 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
     ]
     tally.replaceChildren(...items.filter((n): n is HTMLElement => n !== null))
     progress.hidden = false
+    progress.setAttribute('aria-valuemax', String(total))
+    progress.setAttribute('aria-valuenow', String(done))
+    progress.setAttribute('aria-valuetext', `${done} of ${total} calls finished, ${failed} failed`)
     ;(progress.children[0] as HTMLElement).style.width = `${(ok / total) * 100}%`
     ;(progress.children[1] as HTMLElement).style.width = `${(failed / total) * 100}%`
     ;(progress.children[2] as HTMLElement).style.width = `${(inFlight / total) * 100}%`

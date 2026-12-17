@@ -56,7 +56,9 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
   function renderFlowTabs(data: AppData): void {
     flowTabs.replaceChildren(...FLOWS.map(([flow, label]) => {
       const chip = h('button', { class: `chip ${data.state.flow === flow ? 'active' : ''}`, type: 'button', 'data-flow': flow }, label)
-      chip.addEventListener('click', () => actions.startNewFlow(flow))
+      // The chip selects a mode. Pressing the one already selected used to
+      // clear the prompt, the instructions and the picked models.
+      chip.addEventListener('click', () => { if (flow !== store.state.flow) actions.startNewFlow(flow) })
       return chip
     }))
     intro.textContent = FLOWS.find(([f]) => f === data.state.flow)?.[2] ?? ''
@@ -70,6 +72,9 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
   }
 
   let sheetKey = ''
+  let syncRoles: ((roles: Record<string, ColumnRole>) => void) | null = null
+  let syncPartition: ((data: AppData) => void) | null = null
+
   function renderSheet(data: AppData): void {
     if (data.state.flow !== 'sheet') return
     const { sheet, sheetError, loadingSheet } = data.session
@@ -81,77 +86,136 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
       )
     }
     sheetFacts.textContent = loadingSheet ? 'Reading…' : sheetError ?? (sheet ? `${sheet.name}: ${sheet.rows.length.toLocaleString()} rows, ${sheet.columns.length} columns` : 'Excel or CSV (also TSV, JSON, JSONL). The first row should hold the column names.')
-    if (!sheet) { previewBox.replaceChildren(); columnBox.replaceChildren(); partitionBox.replaceChildren(); sheetKey = ''; return }
+    if (!sheet) { previewBox.replaceChildren(); columnBox.replaceChildren(); partitionBox.replaceChildren(); sheetKey = ''; syncRoles = null; syncPartition = null; return }
     const { rows, roles } = currentRows(data)
-    const key = JSON.stringify([sheet.name, rows.length, sheet.columns, roles, data.session.partitionOverride])
-    if (key === sheetKey) return
-    sheetKey = key
+    // The key covers *structure* only. Roles are patched into the controls
+    // that already exist: rebuilding them, which this used to do on every
+    // role change, detaches the checkbox the user just pressed and throws a
+    // keyboard user back to the top of the document. (INVARIANT 4.)
+    const key = JSON.stringify([sheet.name, rows.length, sheet.columns])
+    if (key !== sheetKey) {
+      sheetKey = key
+      renderPreview(sheet, rows)
+      syncRoles = buildColumnControls(sheet.columns)
+      syncPartition = buildPartitionBox()
+    }
+    syncRoles?.(roles)
+    syncPartition?.(data)
+  }
 
-    // A glance at the data: the first five rows.
+  /** A glance at the data: the first five rows. Structure only. */
+  function renderPreview(sheet: { columns: string[] }, rows: Record<string, unknown>[]): void {
     const table = h('table', { class: 'sheet-table' })
     table.append(h('thead', {}, h('tr', {}, h('th', {}, '#'), ...sheet.columns.map(c => h('th', { title: c }, c)))))
     const body = h('tbody')
     rows.slice(0, 5).forEach((row, i) => body.append(h('tr', {}, h('td', { class: 'sheet-index' }, String(i + 1)), ...sheet.columns.map(c => { const v = isBlank(row[c]) ? '' : String(row[c]); return h('td', { title: v }, v.length > 60 ? `${v.slice(0, 60)}…` : v) }))))
     table.append(body)
     previewBox.replaceChildren(h('p', { class: 'muted small' }, rows.length > 5 ? `The first 5 of ${rows.length.toLocaleString()} rows:` : 'Your rows:'), h('div', { class: 'sheet-table-wrap' }, table))
-
-    const outputs = columnsWithRole(roles, 'output')
-    columnBox.replaceChildren(
-      h('h3', {}, 'Choose what happens to each column'),
-      h('p', { class: 'muted small' }, 'Send to model shares a column with the model. Model answers is where its answer goes. Keep in results carries the original value alongside each answer; it is never sent to a model. Columns sent to or answered by the model are always kept.'),
-      columnControls(sheet.columns, roles),
-    )
-    const newColumn = h('input', { class: 'input new-column', placeholder: 'e.g. sentiment' })
-    const addNew = h('button', { class: 'btn', type: 'button' }, 'Add a new column')
-    const add = (): void => {
-      const name = newColumn.value.trim()
-      if (!name || sheet.columns.includes(name)) return
-      setRole(name, 'output')
-      newColumn.value = ''
-    }
-    addNew.addEventListener('click', add)
-    newColumn.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); add() } })
-    const newOutputs = outputs.filter(c => !sheet.columns.includes(c))
-    columnBox.append(newOutputs.length ? h('div', { class: 'chips' }, h('span', { class: 'muted small' }, 'New columns to fill:'), ...newOutputs.map(c => { const chip = h('button', { class: 'chip active', type: 'button' }, `${c} ×`); chip.addEventListener('click', () => removeRole(c)); return chip })) : h('div'), h('div', { class: 'row' }, newColumn, addNew))
-
-    const partition = currentPartition(data)
-    partitionBox.replaceChildren()
-    if (outputs.length === 0) {
-      partitionBox.append(h('p', { class: 'preview-warn' }, 'Pick a column to fill in, or add a new one, so the answers have somewhere to go.'))
-      return
-    }
-    const parts: (Node | string)[] = [h('strong', {}, `${partition.targets.length.toLocaleString()} row${partition.targets.length === 1 ? '' : 's'} will be filled in`)]
-    if (partition.examples.length) parts.push(`. ${partition.examples.length.toLocaleString()} row${partition.examples.length === 1 ? ' is' : 's are'} already filled in and will be shown to the model as examples of what you want.`)
-    else parts.push('. No row is filled in yet, so the model works from your instructions alone.')
-    if (partition.ambiguous.length) parts.push(h('span', { class: 'preview-warn' }, ` ${partition.ambiguous.length} row${partition.ambiguous.length === 1 ? ' has' : 's have'} some answers filled in and some blank; ${partition.ambiguous.length === 1 ? 'it is' : 'they are'} skipped unless you decide below.`))
-    const editor = h('details', { class: 'schema-preview partition-editor' }, h('summary', {}, 'Change which rows are examples, which get filled in, and which are skipped'))
-    const editorBody = h('div')
-    editor.append(editorBody)
-    editor.addEventListener('toggle', () => { if (editor.open) renderPartitionEditor(data, editorBody) })
-    partitionBox.append(h('p', {}, ...parts), editor)
   }
 
-  function columnControls(columns: string[], roles: Record<string, ColumnRole>): HTMLElement {
+  /** Built once per sheet. The returned function patches role-dependent state
+   * into the controls that already exist — same reason as `renderSheet`. */
+  function buildColumnControls(columns: string[]): (roles: Record<string, ColumnRole>) => void {
     const grid = h('div', { class: 'column-controls' })
     const allOn = h('button', { class: 'minibtn', type: 'button' }, 'Keep all')
     const allOff = h('button', { class: 'minibtn', type: 'button' }, 'Keep only model columns')
     allOn.addEventListener('click', () => actions.setAllForward(columns, true))
     allOff.addEventListener('click', () => actions.setAllForward(columns, false))
     grid.append(h('div', { class: 'column-control-head' }, h('span', {}, 'Column'), h('span', {}, 'Send to model'), h('span', {}, 'Model answers'), h('span', {}, 'Keep in results'), h('span', { class: 'row' }, allOn, allOff)))
-    for (const column of columns) {
-      const role = roles[column] ?? 'metadata'
-      const facts = columnFacts(currentRows({ state: store.state, session: store.session }).rows, column)
+
+    const { rows } = currentRows({ state: store.state, session: store.session })
+    const controls = columns.map(column => {
+      const facts = columnFacts(rows, column)
       const completion = facts.blank === 0 ? 'all filled' : facts.filled === 0 ? 'empty' : `${facts.filled} of ${facts.filled + facts.blank} filled`
       const kind = facts.filled === 0 ? '' : facts.numeric ? 'numbers' : facts.avgLength > 120 ? 'long text' : facts.distinct <= 8 ? `${facts.distinct} distinct values` : 'text'
-      const read = h('input', { type: 'checkbox', 'data-role': 'input', 'data-column': column }); read.checked = role === 'input'
-      const fill = h('input', { type: 'checkbox', 'data-role': 'output', 'data-column': column }); fill.checked = role === 'output'
-      const forward = h('input', { type: 'checkbox', 'data-role': 'forward', 'data-column': column }); forward.checked = role !== 'metadata'; forward.disabled = role === 'input' || role === 'output'
+      // Named for a screen reader: the visual meaning lives in the column
+      // header, which a checkbox does not inherit.
+      const read = h('input', { type: 'checkbox', 'data-role': 'input', 'data-column': column, 'aria-label': `Send ${column} to the model` })
+      const fill = h('input', { type: 'checkbox', 'data-role': 'output', 'data-column': column, 'aria-label': `Fill in ${column}` })
+      const forward = h('input', { type: 'checkbox', 'data-role': 'forward', 'data-column': column, 'aria-label': `Keep ${column} in the results` })
+      const status = h('span', { class: 'muted small' })
       read.addEventListener('change', () => setRole(column, read.checked ? 'input' : (forward.checked ? 'reference' : 'metadata')))
       fill.addEventListener('change', () => setRole(column, fill.checked ? 'output' : (forward.checked ? 'reference' : 'metadata')))
       forward.addEventListener('change', () => actions.setForward(column, forward.checked))
-      grid.append(h('div', { class: 'column-control-row' }, h('span', {}, h('span', { class: 'column-name' }, column), h('span', { class: 'muted small column-facts' }, `${completion}${kind ? ` · ${kind}` : ''}`)), read, fill, forward, h('span', { class: 'muted small' }, role === 'input' ? 'sent to model' : role === 'output' ? 'model answer' : role === 'reference' ? 'kept with results' : 'omitted')))
+      grid.append(h('div', { class: 'column-control-row' }, h('span', {}, h('span', { class: 'column-name' }, column), h('span', { class: 'muted small column-facts' }, `${completion}${kind ? ` · ${kind}` : ''}`)), read, fill, forward, status))
+      return { column, read, fill, forward, status }
+    })
+
+    const newColumn = h('input', { class: 'input new-column', placeholder: 'e.g. sentiment' })
+    const addNew = h('button', { class: 'btn', type: 'button' }, 'Add a new column')
+    const add = (): void => {
+      const name = newColumn.value.trim()
+      if (!name || columns.includes(name)) return
+      setRole(name, 'output')
+      newColumn.value = ''
     }
-    return grid
+    addNew.addEventListener('click', add)
+    newColumn.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); add() } })
+    const extraBox = h('div', { class: 'chips' })
+    let extraKey = ''
+
+    columnBox.replaceChildren(
+      h('h3', {}, 'Choose what happens to each column'),
+      h('p', { class: 'muted small' }, 'Send to model shares a column with the model. Model answers is where its answer goes. Keep in results carries the original value alongside each answer; it is never sent to a model. Columns sent to or answered by the model are always kept.'),
+      grid,
+      extraBox,
+      h('div', { class: 'row' }, newColumn, addNew),
+    )
+
+    return roles => {
+      for (const control of controls) {
+        const role = roles[control.column] ?? 'metadata'
+        control.read.checked = role === 'input'
+        control.fill.checked = role === 'output'
+        control.forward.checked = role !== 'metadata'
+        control.forward.disabled = role === 'input' || role === 'output'
+        const label = role === 'input' ? 'sent to model' : role === 'output' ? 'model answer' : role === 'reference' ? 'kept with results' : 'omitted'
+        if (control.status.textContent !== label) control.status.textContent = label
+      }
+      const extra = columnsWithRole(roles, 'output').filter(column => !columns.includes(column))
+      const key = extra.join('|')
+      if (key === extraKey) return
+      extraKey = key
+      extraBox.hidden = extra.length === 0
+      extraBox.replaceChildren(
+        h('span', { class: 'muted small' }, 'New columns to fill:'),
+        ...extra.map(column => {
+          const chip = h('button', { class: 'chip active', type: 'button' }, `${column} ×`)
+          chip.addEventListener('click', () => removeRole(column))
+          return chip
+        }),
+      )
+    }
+  }
+
+  /** Summary follows the partition; the row editor is built when it is opened
+   * and left alone after that, so choosing a role for one row neither closes
+   * it nor sends the reader back to page one. */
+  function buildPartitionBox(): (data: AppData) => void {
+    const summary = h('p')
+    const editor = h('details', { class: 'schema-preview partition-editor' }, h('summary', {}, 'Change which rows are examples, which get filled in, and which are skipped'))
+    const editorBody = h('div')
+    editor.append(editorBody)
+    let last: AppData = { state: store.state, session: store.session }
+    editor.addEventListener('toggle', () => { if (editor.open) renderPartitionEditor(last, editorBody) })
+    partitionBox.replaceChildren(summary, editor)
+
+    return data => {
+      last = data
+      const { roles } = currentRows(data)
+      if (columnsWithRole(roles, 'output').length === 0) {
+        editor.hidden = true
+        summary.replaceChildren(h('span', { class: 'preview-warn' }, 'Pick a column to fill in, or add a new one, so the answers have somewhere to go.'))
+        return
+      }
+      editor.hidden = false
+      const partition = currentPartition(data)
+      const parts: (Node | string)[] = [h('strong', {}, `${partition.targets.length.toLocaleString()} row${partition.targets.length === 1 ? '' : 's'} will be filled in`)]
+      if (partition.examples.length) parts.push(`. ${partition.examples.length.toLocaleString()} row${partition.examples.length === 1 ? ' is' : 's are'} already filled in and will be shown to the model as examples of what you want.`)
+      else parts.push('. No row is filled in yet, so the model works from your instructions alone.')
+      if (partition.ambiguous.length) parts.push(h('span', { class: 'preview-warn' }, ` ${partition.ambiguous.length} row${partition.ambiguous.length === 1 ? ' has' : 's have'} some answers filled in and some blank; ${partition.ambiguous.length === 1 ? 'it is' : 'they are'} skipped unless you decide below.`))
+      summary.replaceChildren(...parts)
+    }
   }
 
   function setRole(column: string, role: ColumnRole): void {

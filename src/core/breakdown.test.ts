@@ -56,4 +56,45 @@ describe('breakdown', () => {
     expect(b.values).toEqual([])
     expect(b.stats).toBeUndefined()
   })
+
+  it('fold: case and punctuation stop separating answers, per-model counts stay aligned', () => {
+    const items = [
+      { model: 'a', value: 'Civic' }, { model: 'a', value: 'civic.' }, { model: 'a', value: '' },
+      { model: 'b', value: ' CIVIC ' }, { model: 'b', value: 'Economic' }, { model: 'b', value: 'economic!' },
+    ]
+    const folded = breakdown(items, 'categorical', MODELS, true)
+    expect(folded.total).toBe(6)
+    expect(folded.answered).toBe(5)
+    expect(folded.values).toEqual([{ value: 'civic', count: 3 }, { value: 'economic', count: 2 }])
+    expect(folded.byModel).toEqual([{ model: 'a', answered: 2, counts: [2, 0] }, { model: 'b', answered: 3, counts: [1, 2] }])
+  })
+
+  it('fold: folding happens before the top-twelve cut, so "other" counts answers, not spellings', () => {
+    const items = Array.from({ length: 12 }, (_, i) => ({ model: 'a', value: `V${i}` })).concat([{ model: 'a', value: 'v0.' }, { model: 'a', value: 'V1!' }])
+    expect(breakdown(items, 'categorical', ['a']).values).toHaveLength(MAX_CATEGORIES + 1)
+    const folded = breakdown(items, 'categorical', ['a'], true)
+    expect(folded.values).toHaveLength(MAX_CATEGORIES)
+    expect(folded.values.some(v => v.value.startsWith('other'))).toBe(false)
+    expect(folded.values.find(v => v.value === 'v0')!.count).toBe(2)
+    expect(folded.values.reduce((s, v) => s + v.count, 0)).toBe(14)
+  })
+
+  it('fold: a multi-choice answer folds per choice', () => {
+    const b = breakdown([{ model: 'a', value: ['Yes', 'no.'] }, { model: 'a', value: 'yes' }], 'categorical', ['a'], true)
+    expect(b.values).toEqual([{ value: 'yes', count: 2 }, { value: 'no', count: 1 }])
+  })
+
+  it('fold: the gap stripped punctuation leaves behind closes up; nothing-but-punctuation keeps its own bucket', () => {
+    const b = breakdown([{ model: 'a', value: 'New York,' }, { model: 'a', value: ' new  york' }, { model: 'a', value: ' !!!' }, { model: 'a', value: '???' }], 'categorical', ['a'], true)
+    expect(b.values.find(v => v.value === 'new york')!.count).toBe(2)
+    expect(b.values.map(v => v.value).sort()).toEqual(['!!!', '???', 'new york'])
+    // Spacing around a hyphen is not punctuation: those two stay in separate buckets.
+    const hyphen = breakdown([{ model: 'a', value: 'well - known' }, { model: 'a', value: 'well-known' }], 'categorical', ['a'], true)
+    expect(hyphen.values.map(v => v.value).sort()).toEqual(['well known', 'wellknown'])
+  })
+
+  it('fold: numeric columns are bins either way', () => {
+    const b = breakdown([{ model: 'a', value: 3 }, { model: 'a', value: 5 }], 'numeric', ['a'], true)
+    expect(b.values).toEqual([{ value: '3', count: 1 }, { value: '5', count: 1 }])
+  })
 })

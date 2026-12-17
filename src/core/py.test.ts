@@ -15,8 +15,17 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const runtimeDir = join(root, 'src', 'core', 'py', 'runtime')
 const scratch = join(root, 'tmp', 'py-parity')
 
+/** The parity test imports the shipped package, so the probe has to import it
+ * too — `import sys` says nothing about whether httpx and the rest are
+ * installed, and a guard that passes on a machine where the test cannot run
+ * turns a skip into a failure. */
 function hasPython(): boolean {
-  try { execFileSync('python3', ['-c', 'import sys; sys.exit(0)'], { stdio: 'ignore' }); return true } catch { return false }
+  try {
+    execFileSync('python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import multiaiball.frozen', runtimeDir], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
 }
 
 const pythonAvailable = hasPython()

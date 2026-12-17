@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import * as XLSX from 'xlsx'
+
 import { cartesianRows, parseJsonRows, parseSheetBytes, parseSweepValues, sweepCaseCount } from './cases'
 
 describe('parseSheetBytes', () => {
@@ -8,6 +10,19 @@ describe('parseSheetBytes', () => {
     const sheet = parseSheetBytes(new TextEncoder().encode(csv).buffer as ArrayBuffer, 'cases.csv')
     expect(sheet.columns).toEqual(['text', 'score'])
     expect(sheet.rows).toEqual([{ text: 'hello', score: 3 }, { text: 'world', score: '' }])
+  })
+  it('keeps an Excel date column as the date the sheet shows, not a serial number', () => {
+    const worksheet = XLSX.utils.aoa_to_sheet([
+      ['id', 'published', 'seen_at'],
+      [1, new Date(2026, 2, 4), new Date(2026, 2, 4, 13, 45, 5)],
+    ])
+    const book = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(book, worksheet, 'Sheet1')
+    const bytes = XLSX.write(book, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer
+    const sheet = parseSheetBytes(bytes, 'dated.xlsx')
+    expect(sheet.rows[0]!.published).toBe('2026-03-04T00:00:00')
+    expect(sheet.rows[0]!.seen_at).toBe('2026-03-04T13:45:05')
+    expect(typeof sheet.rows[0]!.published).toBe('string')
   })
   it('reads JSONL and JSON arrays, flattening nested values to JSON text', () => {
     const jsonl = parseJsonRows('{"a":1,"b":{"c":2}}\n{"a":2}', 'x.jsonl')

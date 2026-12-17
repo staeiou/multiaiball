@@ -38,6 +38,27 @@ export function buildInstructionsScreen(store: Store): Screen {
     previewBox,
   )
 
+  // The <details> body is rewritten only when its structure changes. Swapping
+  // it on every store notification re-parents whatever is inside it, and the
+  // browser drops focus on a re-parented node — which is why this box used to
+  // accept exactly one character. (See INVARIANT 4 in ARCHITECTURE.md.)
+  let moreKey = ''
+  function syncMore(mode: 'single' | 'sheet', inputs: string[]): void {
+    const key = `${mode}:${inputs.join('|')}`
+    if (key === moreKey) return
+    moreKey = key
+    if (mode === 'single') {
+      more.replaceChildren(h('summary', {}, 'Optional background instructions (system prompt)'), systemField)
+      return
+    }
+    const chips = inputs.map(column => {
+      const chip = h('button', { class: 'chip', type: 'button', title: 'Insert' }, `{{${column}}}`)
+      chip.addEventListener('click', () => insertPlaceholder(column))
+      return chip
+    })
+    more.replaceChildren(h('summary', {}, 'More options'), h('div', { class: 'chips' }, h('span', { class: 'muted small' }, 'Insert a column into the row text:'), ...chips))
+  }
+
   let caret = prompt.value.length
   prompt.addEventListener('input', () => { caret = prompt.selectionStart ?? prompt.value.length; store.update(d => { d.state.prompt = prompt.value; d.state.promptAuto = false }) })
   for (const event of ['click', 'keyup', 'select'] as const) prompt.addEventListener(event, () => { caret = prompt.selectionStart ?? prompt.value.length })
@@ -94,8 +115,7 @@ export function buildInstructionsScreen(store: Store): Screen {
       systemLabel.textContent = 'Background instructions (optional)'
       system.placeholder = 'e.g. You are a patient science teacher. Answer for a 12-year-old.'
       promptField.hidden = false
-      systemField.hidden = true
-      more.replaceChildren(h('summary', {}, 'Optional background instructions (system prompt)'), systemField)
+      syncMore('single', [])
       systemField.hidden = false
       generatedNote.textContent = ''
       takeOver.hidden = true
@@ -118,8 +138,7 @@ export function buildInstructionsScreen(store: Store): Screen {
           : 'You are editing how each row is shown. {{column}} is replaced by that row\'s value.'
         takeOver.hidden = !state.promptAuto
         resetAuto.hidden = state.promptAuto
-        const chips = inputs.map(c => { const chip = h('button', { class: 'chip', type: 'button', title: 'Insert' }, `{{${c}}}`); chip.addEventListener('click', () => insertPlaceholder(c)); return chip })
-        more.replaceChildren(h('summary', {}, 'More options'), h('div', { class: 'chips' }, h('span', { class: 'muted small' }, 'Insert a column into the row text:'), ...chips))
+        syncMore('sheet', inputs)
         more.hidden = state.promptAuto
       } else {
         generatedNote.textContent = ''

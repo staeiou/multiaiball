@@ -68,6 +68,7 @@ Requires Node 18 or newer. The build is a static site with no backend, with rela
 ## Development
 
 ```bash
+pip install -r requirements-dev.txt   # the Python parity test imports the shipped runtime; it skips cleanly without it
 npm run typecheck    # strict TypeScript
 npm test             # unit and integration tests (vitest), including the Python parity check
 npx playwright install chromium   # once, if Playwright's browser is not installed
