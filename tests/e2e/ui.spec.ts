@@ -1,4 +1,5 @@
-// Mechanical UI checks, on every screen, at three widths.
+// Mechanical UI checks on the active step, at three widths (light theme; the
+// header, footer, and dialogs are outside this audit).
 //
 // This is the part of "is the interface sound?" that does not need taste:
 // nothing overflows the page, nothing is pushed off-screen outside a scroll
@@ -143,6 +144,20 @@ test('every screen is mechanically sound, with a run loaded', async ({ page }) =
     }
   }
   expect(problems, `\n${problems.join('\n')}\n`).toEqual([])
+})
+
+test('phone column controls show visible checkbox labels, status, and bulk actions', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.click('button.chip[data-flow="sheet"]')
+  await page.setInputFiles('input[type=file][accept*=".csv"]', { name: 'articles.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) })
+  await expect(page.locator('.data-preview .sheet-table tbody tr')).toHaveCount(4)
+  const row = page.locator('.column-control-row').first()
+  await expect(row.locator('.role-toggle-label')).toHaveText(['Send', 'Fill', 'Keep'])
+  for (const label of await row.locator('.role-toggle-label').all()) await expect(label).toBeVisible()
+  await expect(row.locator('.column-role-status')).toBeVisible()
+  await expect(page.locator('.column-bulk')).toBeVisible()
+  await expect(page.locator('.column-bulk button')).toHaveCount(2)
 })
 
 test('the empty first run is mechanically sound', async ({ page }) => {

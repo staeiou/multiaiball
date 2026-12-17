@@ -82,19 +82,17 @@ returns chat-served classifiers and media models, so the id filter remains.
 `scripts/probe/` sends the app's own bodies to real endpoints to answer
 questions the catalogs cannot.
 
-## Executable invariants
+## Tested promises
 
-- `freeze.test.ts` INVARIANT 1: no reference-column value in any rendered body.
-- `run.test.ts` INVARIANT 2: the string `fetch` receives is `renderCall(...).bodyString`; its SHA-256 is on the row.
-- `py.test.ts` INVARIANT 3: Python's `body_for(index)` equals the browser's body after canonical JSON for every coordinate; task counts match.
+- `freeze.test.ts`: no reference-column value appears in any rendered body.
+- `run.test.ts`: the string `fetch` receives is `renderCall(...).bodyString`, and its SHA-256 is on the row.
+- `py.test.ts`: Python's `body_for(index)` equals the browser's body after canonical JSON for every coordinate, and task counts match. It skips only when python3 or a runtime dependency is missing; a broken runtime import fails.
 - `parsers-python.test.ts`: the Python parser twin passes the same corpus.
-- `tests/e2e/invariants.spec.ts` INVARIANT 4: a store update never detaches
-  the focused element. `refresh()` may patch a control but may not replace
-  one the user is in; the details body, the column grid and the step rail all
-  rebuilt themselves on every notification, and each one yanked focus out
-  from under whoever was typing or tabbing.
 - `tests/e2e/app.spec.ts`: nineteen flows against `dev/stub-server.mjs`; `tests/e2e/providers.spec.ts`: OpenAI, Anthropic and OpenRouter mocked at the network edge with their real catalog shapes (`tests/e2e/fixtures/catalogs.ts`), checking guidance, the check screen and each wire shape.
-- `tests/e2e/live.spec.ts` (opt-in, keyed): one refusing model per provider, temperature omitted per guidance, run answers.
+- `tests/e2e/focus-nav.spec.ts`: controls keep keyboard focus across store updates; a finished run stays reachable after editing; replacing a sheet keeps custom prompt/answer format and visited-step reach; Start over and Clear spreadsheet reset reach.
+- `tests/e2e/breakdown-fold.spec.ts`: the breakdown fold toggle merges counts and is not offered on numeric or status columns.
+- `tests/e2e/ui.spec.ts`: mechanical overflow, contrast, size, and accessible-name checks on the active step at three widths (light theme only).
+- `tests/e2e/live.spec.ts` (opt-in `@live`, keyed): one refusing model per provider, temperature omitted per guidance, run answers.
 
 ## Rules
 

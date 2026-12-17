@@ -16,15 +16,27 @@ const runtimeDir = join(root, 'src', 'core', 'py', 'runtime')
 const scratch = join(root, 'tmp', 'py-parity')
 
 /** The parity test imports the shipped package, so the probe has to import it
- * too — `import sys` says nothing about whether httpx and the rest are
- * installed, and a guard that passes on a machine where the test cannot run
- * turns a skip into a failure. */
+ * too: a bare `import sys` check would pass on a machine missing httpx (and
+ * skip would become a failure). Only a missing third-party dependency or
+ * missing python3 means "skip"; a broken runtime import must fail the test. */
 function hasPython(): boolean {
+  const probe = `
+import sys
+sys.path.insert(0, sys.argv[1])
+try:
+    import multiaiball.frozen
+except ModuleNotFoundError as exc:
+    if exc.name and not exc.name.startswith('multiaiball'):
+        sys.exit(3)
+    raise
+`
   try {
-    execFileSync('python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import multiaiball.frozen', runtimeDir], { stdio: 'ignore' })
+    execFileSync('python3', ['-c', probe, runtimeDir], { stdio: 'ignore' })
     return true
-  } catch {
-    return false
+  } catch (error) {
+    const e = error as NodeJS.ErrnoException & { status?: number }
+    if (e.code === 'ENOENT' || e.status === 3) return false
+    throw error
   }
 }
 

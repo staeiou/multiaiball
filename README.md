@@ -72,7 +72,7 @@ pip install -r requirements-dev.txt   # the Python parity test imports the shipp
 npm run typecheck    # strict TypeScript
 npm test             # unit and integration tests (vitest), including the Python parity check
 npx playwright install chromium   # once, if Playwright's browser is not installed
-npm run test:e2e     # browser flows against the local stub and mocked providers (Playwright)
+npm run test:e2e     # all non-live browser flows (Playwright; live tests are tagged @live)
 npm run check        # all three
 npm run stub         # the local mock provider on :8787, for manual use
 npm run probe        # opt-in: sends the app's own requests to real providers; needs keys in the environment

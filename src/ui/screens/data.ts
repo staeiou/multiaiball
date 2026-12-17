@@ -31,7 +31,9 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
   const sweepBox = h('div', { class: 'sweep-box' })
   const problems = h('p', { class: 'wizard-blocker inline-blocker' })
 
-  const sheetSection = h('div', { class: 'sheet-section' }, restoredSheetNotice, h('div', { class: 'row' }, uploadBtn, sheetInput, sheetFacts), previewBox, columnBox, partitionBox)
+  const clearSheetBtn = h('button', { class: 'minibtn danger', type: 'button' }, 'Clear spreadsheet')
+  clearSheetBtn.addEventListener('click', () => void actions.clearSheet())
+  const sheetSection = h('div', { class: 'sheet-section' }, restoredSheetNotice, h('div', { class: 'row' }, uploadBtn, sheetInput, clearSheetBtn, sheetFacts), previewBox, columnBox, partitionBox)
   const el = h('section', { class: 'card stage-card' },
     h('div', { class: 'stage-heading' }, h('h2', {}, 'Your data'), h('p', {}, 'What are you asking the models about?')),
     flowTabs,
@@ -44,8 +46,6 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
 
   uploadBtn.addEventListener('click', () => sheetInput.click())
   sheetInput.addEventListener('change', () => { const f = sheetInput.files?.[0]; if (f) void actions.loadSheet(f); sheetInput.value = '' })
-  const clearRestoredSheet = h('button', { class: 'minibtn danger', type: 'button' }, 'Clear it')
-  clearRestoredSheet.addEventListener('click', () => void actions.clearSheet())
 
   const FLOWS: Array<[Flow, string, string]> = [
     ['single', 'One question', 'Ask the same thing of several models and compare their answers side by side.'],
@@ -62,39 +62,33 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
       return chip
     }))
     intro.textContent = FLOWS.find(([f]) => f === data.state.flow)?.[2] ?? ''
-    // A restored sheet has its own, more useful notice with a clear action.
     restoredDraftNotice.hidden = !data.session.restoredDraft || data.session.restoredSheet
     if (!restoredDraftNotice.hidden) restoredDraftNotice.replaceChildren(
-      h('span', {}, 'This is the draft from your previous visit. Continue it, or choose a starting point above to begin a new draft.'),
+      h('span', {}, 'This is the draft from your previous visit. Continue it, or use Start over to begin again.'),
     )
     sheetSection.hidden = data.state.flow !== 'sheet'
     sweepBox.hidden = data.state.flow !== 'sweep'
   }
 
-  let sheetKey = ''
+  let renderedSheet: AppData['session']['sheet'] = null
   let syncRoles: ((roles: Record<string, ColumnRole>) => void) | null = null
   let syncPartition: ((data: AppData) => void) | null = null
 
   function renderSheet(data: AppData): void {
     if (data.state.flow !== 'sheet') return
     const { sheet, sheetError, loadingSheet } = data.session
+    clearSheetBtn.hidden = !sheet
     restoredSheetNotice.hidden = !data.session.restoredSheet || !sheet
     if (!restoredSheetNotice.hidden) {
-      restoredSheetNotice.replaceChildren(
-        h('span', {}, 'This spreadsheet was restored from a previous visit.'),
-        clearRestoredSheet,
-      )
+      restoredSheetNotice.replaceChildren(h('span', {}, 'This spreadsheet was restored from a previous visit.'))
     }
     sheetFacts.textContent = loadingSheet ? 'Reading…' : sheetError ?? (sheet ? `${sheet.name}: ${sheet.rows.length.toLocaleString()} rows, ${sheet.columns.length} columns` : 'Excel or CSV (also TSV, JSON, JSONL). The first row should hold the column names.')
-    if (!sheet) { previewBox.replaceChildren(); columnBox.replaceChildren(); partitionBox.replaceChildren(); sheetKey = ''; syncRoles = null; syncPartition = null; return }
+    if (!sheet) { previewBox.replaceChildren(); columnBox.replaceChildren(); partitionBox.replaceChildren(); renderedSheet = null; syncRoles = null; syncPartition = null; return }
     const { rows, roles } = currentRows(data)
-    // The key covers *structure* only. Roles are patched into the controls
-    // that already exist: rebuilding them, which this used to do on every
-    // role change, detaches the checkbox the user just pressed and throws a
-    // keyboard user back to the top of the document. (INVARIANT 4.)
-    const key = JSON.stringify([sheet.name, rows.length, sheet.columns])
-    if (key !== sheetKey) {
-      sheetKey = key
+    // Rebuild controls only for a new sheet; roles are patched into the
+    // existing checkboxes so changing one keeps focus and scroll position.
+    if (sheet !== renderedSheet) {
+      renderedSheet = sheet
       renderPreview(sheet, rows)
       syncRoles = buildColumnControls(sheet.columns)
       syncPartition = buildPartitionBox()
@@ -121,23 +115,29 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
     const allOff = h('button', { class: 'minibtn', type: 'button' }, 'Keep only model columns')
     allOn.addEventListener('click', () => actions.setAllForward(columns, true))
     allOff.addEventListener('click', () => actions.setAllForward(columns, false))
-    grid.append(h('div', { class: 'column-control-head' }, h('span', {}, 'Column'), h('span', {}, 'Send to model'), h('span', {}, 'Model answers'), h('span', {}, 'Keep in results'), h('span', { class: 'row' }, allOn, allOff)))
+    grid.append(h('div', { class: 'column-control-head' }, h('span', {}, 'Column'), h('span', {}, 'Send to model'), h('span', {}, 'Model answers'), h('span', {}, 'Keep in results')))
 
     const { rows } = currentRows({ state: store.state, session: store.session })
     const controls = columns.map(column => {
       const facts = columnFacts(rows, column)
       const completion = facts.blank === 0 ? 'all filled' : facts.filled === 0 ? 'empty' : `${facts.filled} of ${facts.filled + facts.blank} filled`
       const kind = facts.filled === 0 ? '' : facts.numeric ? 'numbers' : facts.avgLength > 120 ? 'long text' : facts.distinct <= 8 ? `${facts.distinct} distinct values` : 'text'
-      // Named for a screen reader: the visual meaning lives in the column
-      // header, which a checkbox does not inherit.
+      // The columns header labels these on desktop; the short label is shown
+      // inside the card layout on phones. The aria-label carries both.
       const read = h('input', { type: 'checkbox', 'data-role': 'input', 'data-column': column, 'aria-label': `Send ${column} to the model` })
       const fill = h('input', { type: 'checkbox', 'data-role': 'output', 'data-column': column, 'aria-label': `Fill in ${column}` })
       const forward = h('input', { type: 'checkbox', 'data-role': 'forward', 'data-column': column, 'aria-label': `Keep ${column} in the results` })
-      const status = h('span', { class: 'muted small' })
+      const status = h('span', { class: 'muted small column-role-status' })
+      const toggle = (label: string, input: HTMLInputElement): HTMLElement => h('label', { class: 'role-toggle' }, input, h('span', { class: 'role-toggle-label' }, label))
       read.addEventListener('change', () => setRole(column, read.checked ? 'input' : (forward.checked ? 'reference' : 'metadata')))
       fill.addEventListener('change', () => setRole(column, fill.checked ? 'output' : (forward.checked ? 'reference' : 'metadata')))
       forward.addEventListener('change', () => actions.setForward(column, forward.checked))
-      grid.append(h('div', { class: 'column-control-row' }, h('span', {}, h('span', { class: 'column-name' }, column), h('span', { class: 'muted small column-facts' }, `${completion}${kind ? ` · ${kind}` : ''}`)), read, fill, forward, status))
+      grid.append(h('div', { class: 'column-control-row' },
+        h('span', { class: 'column-info' },
+          h('span', { class: 'column-name' }, column),
+          h('span', { class: 'muted small column-facts' }, `${completion}${kind ? ` · ${kind}` : ''}`),
+          status),
+        toggle('Send', read), toggle('Fill', fill), toggle('Keep', forward)))
       return { column, read, fill, forward, status }
     })
 
@@ -151,12 +151,13 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
     }
     addNew.addEventListener('click', add)
     newColumn.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); add() } })
-    const extraBox = h('div', { class: 'chips' })
+    const extraBox = h('div', { class: 'chips', hidden: true })
     let extraKey = ''
 
     columnBox.replaceChildren(
       h('h3', {}, 'Choose what happens to each column'),
       h('p', { class: 'muted small' }, 'Send to model shares a column with the model. Model answers is where its answer goes. Keep in results carries the original value alongside each answer; it is never sent to a model. Columns sent to or answered by the model are always kept.'),
+      h('div', { class: 'column-bulk row' }, allOn, allOff),
       grid,
       extraBox,
       h('div', { class: 'row' }, newColumn, addNew),
@@ -190,14 +191,25 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
 
   /** Summary follows the partition; the row editor is built when it is opened
    * and left alone after that, so choosing a role for one row neither closes
-   * it nor sends the reader back to page one. */
+   * it nor sends the reader back to page one. External changes (roles, the
+   * reset button) redraw it. */
   function buildPartitionBox(): (data: AppData) => void {
     const summary = h('p')
     const editor = h('details', { class: 'schema-preview partition-editor' }, h('summary', {}, 'Change which rows are examples, which get filled in, and which are skipped'))
     const editorBody = h('div')
     editor.append(editorBody)
     let last: AppData = { state: store.state, session: store.session }
-    editor.addEventListener('toggle', () => { if (editor.open) renderPartitionEditor(last, editorBody) })
+    const editorState = { page: 0 }
+    const structureKey = (data: AppData): string => {
+      const { roles } = currentRows(data)
+      return JSON.stringify([columnsWithRole(roles, 'input'), columnsWithRole(roles, 'output')])
+    }
+    let editorKey = ''
+    editor.addEventListener('toggle', () => {
+      if (!editor.open) return
+      editorKey = structureKey(last)
+      renderPartitionEditor(last, editorBody, editorState)
+    })
     partitionBox.replaceChildren(summary, editor)
 
     return data => {
@@ -209,6 +221,13 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
         return
       }
       editor.hidden = false
+      if (editor.open) {
+        const key = structureKey(data)
+        if (key !== editorKey) {
+          editorKey = key
+          renderPartitionEditor(data, editorBody, editorState)
+        }
+      }
       const partition = currentPartition(data)
       const parts: (Node | string)[] = [h('strong', {}, `${partition.targets.length.toLocaleString()} row${partition.targets.length === 1 ? '' : 's'} will be filled in`)]
       if (partition.examples.length) parts.push(`. ${partition.examples.length.toLocaleString()} row${partition.examples.length === 1 ? ' is' : 's are'} already filled in and will be shown to the model as examples of what you want.`)
@@ -225,7 +244,7 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
     actions.removeRole(column)
   }
 
-  function renderPartitionEditor(data: AppData, into: HTMLElement): void {
+  function renderPartitionEditor(data: AppData, into: HTMLElement, state: { page: number }): void {
     const { rows, roles } = currentRows(data)
     const partition = currentPartition(data)
     const role = new Map<number, 'example' | 'target' | 'skip'>()
@@ -235,13 +254,12 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
     const outputs = columnsWithRole(roles, 'output')
     const inputs = columnsWithRole(roles, 'input').slice(0, 2)
     const PAGE = 100
-    let page = 0
     const table = h('table', { class: 'sheet-table partition-table' })
     const pager = h('div', { class: 'row' })
     const draw = (): void => {
       table.replaceChildren(h('thead', {}, h('tr', {}, h('th', {}, '#'), h('th', {}, 'This row…'), ...inputs.map(c => h('th', {}, c)), ...outputs.map(c => h('th', {}, c)))))
       const body = h('tbody')
-      for (let o = page * PAGE; o < Math.min(rows.length, (page + 1) * PAGE); o++) {
+      for (let o = state.page * PAGE; o < Math.min(rows.length, (state.page + 1) * PAGE); o++) {
         const row = rows[o]!
         const select = h('select', { class: 'input row-role' }, h('option', { value: 'example' }, 'is an example for the model'), h('option', { value: 'target' }, 'gets filled in'), h('option', { value: 'skip' }, 'is skipped'))
         select.value = role.get(o) ?? 'target'
@@ -265,16 +283,19 @@ export function buildDataScreen(store: Store, actions: Actions): Screen {
       if (rows.length > PAGE) {
         const prev = h('button', { class: 'minibtn', type: 'button' }, '← previous 100')
         const next = h('button', { class: 'minibtn', type: 'button' }, 'next 100 →')
-        prev.disabled = page === 0
-        next.disabled = (page + 1) * PAGE >= rows.length
-        prev.addEventListener('click', () => { page--; draw() })
-        next.addEventListener('click', () => { page++; draw() })
-        pager.append(prev, h('span', { class: 'muted small' }, `rows ${page * PAGE + 1}–${Math.min(rows.length, (page + 1) * PAGE)} of ${rows.length}`), next)
+        prev.disabled = state.page === 0
+        next.disabled = (state.page + 1) * PAGE >= rows.length
+        prev.addEventListener('click', () => { state.page--; draw() })
+        next.addEventListener('click', () => { state.page++; draw() })
+        pager.append(prev, h('span', { class: 'muted small' }, `rows ${state.page * PAGE + 1}–${Math.min(rows.length, (state.page + 1) * PAGE)} of ${rows.length}`), next)
       }
     }
     draw()
     const reset = h('button', { class: 'minibtn', type: 'button' }, 'Back to the automatic split')
-    reset.addEventListener('click', () => store.update(d => { d.session.partitionOverride = null }))
+    reset.addEventListener('click', () => {
+      store.update(d => { d.session.partitionOverride = null })
+      renderPartitionEditor({ state: store.state, session: store.session }, into, state)
+    })
     into.replaceChildren(h('div', { class: 'row' }, h('span', { class: 'muted small' }, 'Examples are shown to the model in row order.'), reset), h('div', { class: 'sheet-table-wrap' }, table), pager)
   }
 

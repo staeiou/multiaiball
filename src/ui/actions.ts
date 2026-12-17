@@ -24,10 +24,15 @@ import type { ColumnRole } from '../core/types'
 import type { Flow } from '../state'
 import type { Store } from './store'
 
+export interface Navigation {
+  goTo(step: number): void
+  resetReach(): void
+}
+
 export class Actions {
   private controller: RunController | null = null
 
-  constructor(private store: Store, private goTo: (step: number) => void) {}
+  constructor(private store: Store, private nav: Navigation) {}
 
   // --- provider and catalog -------------------------------------------------------
 
@@ -114,6 +119,14 @@ export class Actions {
       d.session.sourceColumns = null
       d.session.statusLine = ''
     })
+    this.nav.resetReach()
+  }
+
+  /** Discard the current draft and return to the first step. Provider, key
+   * and shared preferences stay, like switching flows. */
+  startOver(): void {
+    this.startNewFlow(this.store.state.flow)
+    this.nav.goTo(0)
   }
 
   async loadSheet(file: File): Promise<void> {
@@ -134,8 +147,8 @@ export class Actions {
         // means carry forward only; it is never sent to a provider.
         d.state.roles = Object.fromEntries(parsed.columns.map(column => [column, guessed[column] === 'metadata' ? 'reference' : guessed[column]!]))
         d.state.flow = 'sheet'
-        d.state.promptAuto = true
-        d.state.contractAuto = true
+        // Auto-generated prompt and answer format follow the new columns; a
+        // user-edited prompt or contract stays as written.
         applyGuesses(d)
       })
       void saveCurrentSheet({ name: parsed.name, columns: parsed.columns, rows: parsed.rows, source: { name: file.name, bytes: parsed.bytes, sha256: parsed.sha256 } })
@@ -159,6 +172,7 @@ export class Actions {
       d.state.promptAuto = true
       d.state.contractAuto = true
     })
+    this.nav.resetReach()
   }
 
   setRole(column: string, role: ColumnRole): void {
@@ -244,7 +258,7 @@ export class Actions {
       d.session.sourceColumns = isSheet ? sourceColumns : null
     })
     await saveRun({ id: runId, createdAt: frozen.frozenAt, label: runLabel(frozen), frozen, sourceRows: isSheet ? sourceRows : undefined, sourceColumns: isSheet ? sourceColumns : undefined })
-    this.goTo(6)
+    this.nav.goTo(6)
     await this.execute(frozen, runId)
   }
 
@@ -367,7 +381,7 @@ export class Actions {
       d.session.sourceColumns = stored.run.sourceColumns ?? null
       d.session.statusLine = `Opened saved run: ${done}/${rows.length} calls completed`
     })
-    this.goTo(6)
+    this.nav.goTo(6)
   }
 
   async deleteStoredRun(id: string): Promise<void> {
@@ -430,7 +444,7 @@ export class Actions {
       })
       await saveRun({ id, createdAt: saved.frozen.frozenAt, label: runLabel(saved.frozen), frozen: saved.frozen, sourceRows: saved.sourceRows ?? undefined, sourceColumns: saved.sourceColumns ?? undefined })
       for (const [index, row] of saved.rows.entries()) if (row.status !== 'pending') void appendRow(id, index, row)
-      this.goTo(6)
+      this.nav.goTo(6)
     } catch (error) {
       this.store.update(d => { d.session.statusLine = `Could not open: ${(error as Error).message}` })
     }

@@ -58,12 +58,20 @@
   overflow-y: auto;
 }
 
-.wizard-buttons {
+.wizard-bar {
   flex: none;
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 10px;
-  padding: 2px 0 12px;
+  padding: 8px 20px 0;
+}
+
+.wizard-side {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* --- sheet preview ---------------------------------------------------------- */

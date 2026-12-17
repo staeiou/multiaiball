@@ -24,6 +24,15 @@ describe('parseSheetBytes', () => {
     expect(sheet.rows[0]!.seen_at).toBe('2026-03-04T13:45:05')
     expect(typeof sheet.rows[0]!.published).toBe('string')
   })
+  it('keeps a time-only Excel cell as a time, not an 1899 date', () => {
+    const worksheet = XLSX.utils.aoa_to_sheet([['at'], [0.573]])
+    worksheet.A2.z = 'hh:mm:ss'
+    const book = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(book, worksheet, 'Sheet1')
+    const bytes = XLSX.write(book, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer
+    const sheet = parseSheetBytes(bytes, 'times.xlsx')
+    expect(sheet.rows[0]!.at).toBe('13:45:07')
+  })
   it('reads JSONL and JSON arrays, flattening nested values to JSON text', () => {
     const jsonl = parseJsonRows('{"a":1,"b":{"c":2}}\n{"a":2}', 'x.jsonl')
     expect(jsonl.columns).toEqual(['a', 'b'])

@@ -1,7 +1,7 @@
 // The stage registry and its transitions. app.ts builds the DOM shells; the
 // wizard owns which stage is visible, which chips are reachable, and why a
 // Next is blocked — always derived from model.stageGate so navigation and the
-// Run button can never disagree (the non-linear-path invariant).
+// Run button can never disagree.
 
 import { h } from './dom'
 
@@ -14,13 +14,16 @@ export function stepFromHash(hash: string): number {
   return index >= 0 ? index : 0
 }
 
-export type Gate = (step: number) => { ok: boolean; why: string; canRun: boolean }
+export type Gate = (step: number) => { ok: boolean; why: string }
 
 export interface WizardHost {
   nav: HTMLElement
   back: HTMLButtonElement
   next: HTMLButtonElement
-  /** Always-visible reason the Next button is disabled. A `title` tooltip is
+  /** The Run action occupies the primary slot on the review step. Its
+   * disabled state belongs to the review screen; the wizard only shows it. */
+  run?: HTMLButtonElement
+  /** Always-visible reason the Next/Run action is disabled. A `title` tooltip is
    * not an answer: a user who cannot advance is already stuck, and asking them
    * to hover the control that looks broken to find out why is how "models
    * loaded, I picked one, nothing happens" happens. */
@@ -54,6 +57,14 @@ export class Wizard {
     return this.current
   }
 
+  /** Clear visited-step reach when the draft is explicitly discarded.
+   * Replacing a sheet does not call this: iterating on data keeps later steps
+   * reachable. */
+  resetReach(): void {
+    this.maxReached = 0
+    this.refresh()
+  }
+
   /** A step may be opened if it is behind us, was already shown, is always
    * reachable, or is the next one and its gate passes. */
   private canGo(step: number): boolean {
@@ -83,12 +94,15 @@ export class Wizard {
   /** Re-evaluate chips/buttons after any state change (idempotent). */
   refresh(): void {
     const gate = this.host.gate(this.current)
-    const last = this.current >= WIZARD_STEPS.length - 2
-    this.host.next.disabled = last || !gate.ok
-    this.host.next.hidden = last
+    const review = this.current === WIZARD_STEPS.length - 2
+    const results = this.current === WIZARD_STEPS.length - 1
+    this.host.next.disabled = review || results || !gate.ok
+    this.host.next.hidden = review || results
     this.host.next.title = gate.ok ? '' : gate.why
-    this.host.blocker.textContent = gate.ok || last ? '' : gate.why
-    this.host.blocker.hidden = gate.ok || last
+    if (this.host.run) this.host.run.hidden = !review
+    const blocked = !gate.ok && !results
+    this.host.blocker.textContent = blocked ? gate.why : ''
+    this.host.blocker.hidden = !blocked
     this.host.back.disabled = this.current === 0
     this.renderChips()
   }
@@ -109,9 +123,8 @@ export class Wizard {
     }
   }
 
-  /** Built once and patched from then on: this ran on every store
-   * notification, so a chip holding keyboard focus was replaced under the
-   * user's hands. (INVARIANT 4.) */
+  /** Built once and patched from then on, so a chip holding keyboard focus is
+   * not replaced under the user's hands on every store notification. */
   private renderChips(): void {
     if (this.chips.length !== WIZARD_STEPS.length) {
       this.chips = WIZARD_STEPS.map((label, i) => {

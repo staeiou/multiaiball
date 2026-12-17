@@ -29,7 +29,7 @@ const LIVE_CASES: LiveCase[] = [
 for (const live of LIVE_CASES) {
   const key = process.env[live.envKey]
   const describe = key ? test.describe : test.describe.skip
-  describe(`live: ${live.preset}`, () => {
+  describe(`@live live: ${live.preset}`, () => {
     test(`runs ${live.model} with temperature set, omitted per guidance`, async ({ page }) => {
       await page.goto('/')
       await page.click('button.wizard-next') // one question: nothing to set up

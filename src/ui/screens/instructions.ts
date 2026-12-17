@@ -41,10 +41,10 @@ export function buildInstructionsScreen(store: Store): Screen {
   // The <details> body is rewritten only when its structure changes. Swapping
   // it on every store notification re-parents whatever is inside it, and the
   // browser drops focus on a re-parented node — which is why this box used to
-  // accept exactly one character. (See INVARIANT 4 in ARCHITECTURE.md.)
+  // accept exactly one character.
   let moreKey = ''
   function syncMore(mode: 'single' | 'sheet', inputs: string[]): void {
-    const key = `${mode}:${inputs.join('|')}`
+    const key = JSON.stringify([mode, inputs])
     if (key === moreKey) return
     moreKey = key
     if (mode === 'single') {

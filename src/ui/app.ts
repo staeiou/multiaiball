@@ -22,7 +22,10 @@ import { countTokens } from '../core/tokenizer'
 
 const store = new Store()
 let wizard: Wizard | null = null
-const actions = new Actions(store, step => wizard?.goTo(step))
+const actions = new Actions(store, {
+  goTo: step => wizard?.goTo(step),
+  resetReach: () => wizard?.resetReach(),
+})
 
 function brand(): HTMLElement {
   return h('h1', { class: 'brand' }, 'Mult', h('span', { class: 'frac', 'aria-label': 'A/I' }, h('span', { class: 'frac-num' }, 'A'), h('span', { class: 'frac-slash' }), h('span', { class: 'frac-den' }, 'I')), 'Ball')
@@ -32,13 +35,14 @@ function init(): void {
   const root = document.querySelector('#app')
   if (!root) throw new Error('missing #app')
 
+  const run = h('button', { class: 'btn primary run-button', type: 'button', hidden: true }, 'Run it')
   const screens: Screen[] = []
   const data = buildDataScreen(store, actions)
   const instructions = buildInstructionsScreen(store)
   const output = buildOutputScreen(store, () => { for (const s of screens) s.restore?.({ state: store.state, session: store.session }) })
   const models = buildModelsScreen(store, actions)
   const settings = buildSettingsScreen(store)
-  const review = buildReviewScreen(store, actions)
+  const review = buildReviewScreen(store, actions, run)
   const results = buildResultsScreen(store, actions)
   screens.push(data, instructions, output, models, settings, review, results)
 
@@ -47,23 +51,29 @@ function init(): void {
   dark.checked = store.state.dark
   dark.addEventListener('change', () => store.update(d => { d.state.dark = dark.checked }))
   const back = h('button', { class: 'btn', type: 'button' }, '← Back')
+  const startOver = h('button', { class: 'btn danger start-over', type: 'button', title: 'Clear this draft and start again' }, 'Start over')
+  startOver.addEventListener('click', () => actions.startOver())
   const blocker = h('p', { class: 'wizard-blocker', hidden: true })
   const next = h('button', { class: 'btn primary wizard-next', type: 'button' }, 'Next →')
 
   root.replaceChildren(
     h('header', { class: 'app-header' }, brand(), nav, h('div', { class: 'header-utils row' }, h('label', { class: 'checkbox-row' }, dark, ' Dark'))),
+    h('div', { class: 'wizard-bar' },
+      h('div', { class: 'wizard-side' }, back, startOver),
+      blocker,
+      h('div', { class: 'wizard-side' }, next, run),
+    ),
     h('main', { class: 'app-main' },
       ...screens.map((screen, step) => h('div', { class: 'step', 'data-step': String(step) }, screen.el)),
-      h('div', { class: 'wizard-buttons' }, back, blocker, next),
     ),
     h('footer', { class: 'app-footer' }, h('p', {}, 'Your key goes only to the provider you pick, straight from this page. Runs are saved in this browser as they progress; exports are yours to keep.')),
   )
 
   wizard = new Wizard({
-    nav, back, next, blocker,
+    nav, back, next, blocker, run,
     gate: step => {
       const gate = stageGate(step, { state: store.state, session: store.session })
-      return { ok: gate.ok, why: gate.why, canRun: false }
+      return { ok: gate.ok, why: gate.why }
     },
     // A finished run is a result you already paid for; it stays one click
     // away after you go back to edit the draft.

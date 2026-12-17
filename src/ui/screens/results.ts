@@ -19,7 +19,7 @@ import type { Screen } from './screen'
 /** Above this many visible rows the table windows itself: only the rows in
  * view (plus a margin) exist in the DOM, on a fixed row height. */
 const VIRTUAL_ABOVE = 1000
-const ROW_HEIGHT = 40
+const ROW_HEIGHT = 32
 const OVERSCAN = 20
 
 /** Sorting by status groups finished calls first, like the live order. */
@@ -28,7 +28,7 @@ const STATUS_RANK: Record<CallRow['status'], number> = { ok: 0, error: 1, runnin
 type SortDir = 'asc' | 'desc'
 
 export function buildResultsScreen(store: Store, actions: Actions): Screen {
-  const status = h('span', { class: 'muted small status-line', role: 'status', 'aria-live': 'polite' })
+  const status = h('span', { class: 'muted small status-line' })
   const tally = h('div', { class: 'run-tally' })
   // Three bars, but one meaning: how many calls are finished. Nothing
   // announced this before, so a run in progress was silent to a screen reader.
@@ -52,15 +52,31 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
   const modelFilter = h('select', { class: 'input result-model' })
   const breakdownBox = h('div', { class: 'breakdown-box' })
   breakdownBox.hidden = true
+  let sort: { key: string; dir: SortDir } | null = null
+  let breakdownKey: string | null = null
+  // Whether the breakdown graph ignores case and punctuation. A way of looking,
+  // like the sort: in the closure, never in the run.
+  let foldCase = false
+  const breakdownTitle = h('strong')
+  const breakdownMeta = h('span', { class: 'muted small' })
+  const breakdownFold = h('button', { class: 'minibtn breakdown-fold', 'data-focus-key': 'breakdown-fold', type: 'button', 'aria-pressed': 'false', title: 'Count “Civic”, “civic” and “civic.” as the same answer' }, 'Ignore case & punctuation')
+  const breakdownClose = h('button', { class: 'minibtn', 'data-focus-key': 'breakdown-close', type: 'button' }, 'Close')
+  const breakdownBody = h('div')
+  const breakdownHead = h('div', { class: 'breakdown-head' }, breakdownTitle, breakdownMeta, breakdownFold, breakdownClose)
+  breakdownBox.append(breakdownHead, breakdownBody)
   const tableWrap = h('div', { class: 'final-table-wrap' })
+  const table = h('table', { class: 'grid-table final-table' })
+  const thead = h('thead')
+  const tbodyEl = h('tbody')
+  table.append(thead, tbodyEl)
+  const facts = h('p', { class: 'muted small table-facts', hidden: true })
   const saved = h('div', { class: 'saved-runs' })
 
   const el = h('section', { class: 'card stage-card results-stage' },
     h('div', { class: 'stage-heading' }, h('h2', {}, 'Results')),
     tally,
     progress,
-    h('div', { class: 'results-toolbar' }, status, pause, resume, cancel, rerun),
-    h('div', { class: 'results-toolbar' }, exportXlsx, exportCsv, exportJsonl, exportCompleted, exportPy, saveRun, openRun, openRunInput),
+    h('div', { class: 'results-toolbar' }, status, pause, resume, cancel, rerun, exportXlsx, exportCsv, exportJsonl, exportCompleted, exportPy, saveRun, openRun, openRunInput),
     h('div', { class: 'result-filters' }, search, statusFilter, modelFilter),
     breakdownBox,
     tableWrap,
@@ -88,8 +104,21 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
     if (!programmedScroll && store.session.running) followLive = Math.abs(tableWrap.scrollTop - liveBoundary) < ROW_HEIGHT * 3
   })
   el.querySelector('.saved-runs-box')!.addEventListener('toggle', ev => { if ((ev.target as HTMLDetailsElement).open) void renderSaved() })
+  breakdownClose.addEventListener('click', () => { breakdownKey = null; renderTable(current()) })
+  breakdownFold.addEventListener('click', () => { foldCase = !foldCase; renderTable(current()) })
 
   function current(): AppData { return { state: store.state, session: store.session } }
+
+  /** Controls rebuilt by renderTable carry a stable key so a refresh can keep
+   * keyboard focus on the same column or call row. */
+  function focusKeyOf(node: Element | null): string | null {
+    return node instanceof HTMLElement && el.contains(node) ? node.dataset.focusKey ?? null : null
+  }
+
+  function restoreFocus(key: string | null): void {
+    if (!key) return
+    el.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true })
+  }
 
   function parsedColumns(frozen: FrozenRun, rows: CallRow[]): string[] {
     if (frozen.parserId !== 'json-unstack') return frozen.parserId ? ['parsed'] : []
@@ -118,12 +147,6 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
   }
 
   // --- sorting: a column key and a direction; null is the default order ---------
-
-  let sort: { key: string; dir: SortDir } | null = null
-  let breakdownKey: string | null = null
-  // Whether the breakdown graph ignores case and punctuation. A way of looking,
-  // like the sort: in the closure, never in the run.
-  let foldCase = false
 
   function sortValue(frozen: FrozenRun, row: CallRow, key: string): number | string | null {
     if (key === 'case') return row.coord.caseIndex
@@ -160,7 +183,7 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
    * status column also get a button that opens the breakdown. */
   function th(key: string, text: string, opts: { center?: boolean; breakdown?: boolean } = {}): HTMLElement {
     const active = sort?.key === key
-    const sortBtn = h('button', { class: `th-sort${active ? ' active' : ''}`, type: 'button', title: 'Sort by this column (again to flip, a third time to clear)' }, text, active ? (sort!.dir === 'asc' ? ' ▲' : ' ▼') : '')
+    const sortBtn = h('button', { class: `th-sort${active ? ' active' : ''}`, 'data-focus-key': `sort:${key}`, type: 'button', title: 'Sort by this column (again to flip, a third time to clear)' }, text, active ? (sort!.dir === 'asc' ? ' ▲' : ' ▼') : '')
     sortBtn.addEventListener('click', () => { sort = !active ? { key, dir: 'asc' } : sort!.dir === 'asc' ? { key, dir: 'desc' } : null; renderTable(current()) })
     const cellEl = h('th', {
       class: opts.center ? 'center' : '',
@@ -168,7 +191,7 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
       'aria-sort': !active ? 'none' : sort!.dir === 'asc' ? 'ascending' : 'descending',
     }, sortBtn)
     if (opts.breakdown) {
-      const btn = h('button', { class: `th-breakdown${breakdownKey === key ? ' active' : ''}`, type: 'button', title: 'How the answers in this column are distributed, over the rows shown' }, '▤')
+      const btn = h('button', { class: `th-breakdown${breakdownKey === key ? ' active' : ''}`, 'data-focus-key': `breakdown:${key}`, type: 'button', title: 'How the answers in this column are distributed, over the rows shown' }, '▤')
       btn.addEventListener('click', () => { breakdownKey = breakdownKey === key ? null : key; renderTable(current()) })
       cellEl.append(btn)
     }
@@ -180,7 +203,8 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
   let visibleRows: Visible[] = []
   let visibleFrozen: FrozenRun | null = null
   let visibleColumns: string[] = []
-  let tbody: HTMLTableSectionElement | null = null
+  let tableAttached = false
+  let headerKey = ''
   let windowStart = -1
   let windowScheduled = false
   let followLive = true
@@ -189,10 +213,14 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
 
   function renderTable(data: AppData): void {
     const { frozen, rows } = data.session
-    const scrollTop = tableWrap.scrollTop
-    tableWrap.replaceChildren()
-    tbody = null
-    if (!frozen) { tableWrap.append(h('p', { class: 'muted' }, 'Run something to see results here, or open a saved run below.')); return }
+    const focusKey = focusKeyOf(document.activeElement)
+    if (!frozen) {
+      tableAttached = false
+      headerKey = ''
+      tbodyEl.replaceChildren()
+      tableWrap.replaceChildren(h('p', { class: 'muted' }, 'Run something to see results here, or open a saved run below.'))
+      return
+    }
     const q = search.value.trim().toLowerCase()
     const sf = statusFilter.value
     const mf = modelFilter.value
@@ -215,26 +243,37 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
     visibleColumns = parsedColumns(frozen, rows)
     renderBreakdown(frozen, rows.length)
     virtual = visibleRows.length > VIRTUAL_ABOVE
+    if (!tableAttached) {
+      tableWrap.replaceChildren(table, facts)
+      tableAttached = true
+    }
+    table.className = `grid-table final-table ${virtual ? 'virtual' : ''}`
+    // Rebuild the header only when its content or active state changes; live
+    // row updates then leave the sort and breakdown buttons attached, so a
+    // click on one cannot fall between mousedown and mouseup.
     const multi = frozen.models.length > 1
-    const table = h('table', { class: `grid-table final-table ${virtual ? 'virtual' : ''}` })
-    table.append(h('thead', {}, h('tr', {}, th('case', 'Case'), multi ? th('model', 'Model') : null, frozen.repeats > 1 ? th('repeat', 'Rep', { center: true }) : null, th('status', 'Status', { center: true, breakdown: true }),
-      ...visibleColumns.map(c => th(`parsed:${c}`, c, { breakdown: true })), th('response', 'Response'), th('cost', 'Cost', { center: true }))))
-    tbody = h('tbody')
-    table.append(tbody)
-    tableWrap.append(table)
-    if (visibleRows.length !== rows.length) tableWrap.append(h('p', { class: 'muted small table-facts' }, `${visibleRows.length.toLocaleString()} of ${rows.length.toLocaleString()} calls match`))
+    const nextHeaderKey = JSON.stringify([frozen.models.map(m => m.id), frozen.repeats > 1, visibleColumns, sort, breakdownKey])
+    if (nextHeaderKey !== headerKey) {
+      headerKey = nextHeaderKey
+      thead.replaceChildren(h('tr', {}, th('case', 'Case'), multi ? th('model', 'Model') : null, frozen.repeats > 1 ? th('repeat', 'Rep', { center: true }) : null, th('status', 'Status', { center: true, breakdown: true }),
+        ...visibleColumns.map(c => th(`parsed:${c}`, c, { breakdown: true })), th('response', 'Response'), th('cost', 'Cost', { center: true })))
+    }
+    facts.textContent = `${visibleRows.length.toLocaleString()} of ${rows.length.toLocaleString()} calls match`
+    facts.hidden = visibleRows.length === rows.length
     windowStart = -1
-    if (virtual) { tableWrap.scrollTop = scrollTop; renderWindow() }
-    else for (const v of visibleRows) tbody.append(rowElement(frozen, v))
+    if (virtual) renderWindow()
+    else { tbodyEl.replaceChildren(); for (const v of visibleRows) tbodyEl.append(rowElement(frozen, v)) }
     if (liveOrder && followLive) {
       const complete = visibleRows.filter(v => v.row.status === 'ok' || v.row.status === 'error').length
       requestAnimationFrame(() => {
+        if (!store.session.running) return
         liveBoundary = Math.max(0, complete * ROW_HEIGHT - ROW_HEIGHT * 3)
         programmedScroll = true
         tableWrap.scrollTop = liveBoundary
         programmedScroll = false
       })
     }
+    restoreFocus(focusKey)
   }
 
   function scheduleWindow(): void {
@@ -246,17 +285,17 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
   /** Windowed body: a spacer row above, the rows in view plus a margin, a
    * spacer row below. The spacers give the scrollbar its true length. */
   function renderWindow(): void {
-    if (!tbody || !visibleFrozen) return
+    if (!visibleFrozen) return
     const total = visibleRows.length
     const viewport = tableWrap.clientHeight || 600
     const first = Math.max(0, Math.floor(tableWrap.scrollTop / ROW_HEIGHT) - OVERSCAN)
     if (first === windowStart) return
     windowStart = first
     const last = Math.min(total, first + Math.ceil(viewport / ROW_HEIGHT) + OVERSCAN * 2)
-    const columnCount = tbody.parentElement!.querySelectorAll('thead th').length
+    const columnCount = table.querySelectorAll('thead th').length
     const spacer = (height: number): HTMLElement => { const tr = h('tr', { class: 'spacer' }); const td = h('td', { colspan: String(columnCount) }); td.style.height = `${height}px`; td.style.padding = '0'; td.style.border = '0'; tr.append(td); return tr }
     const frozen = visibleFrozen
-    tbody.replaceChildren(spacer(first * ROW_HEIGHT), ...visibleRows.slice(first, last).map(v => rowElement(frozen, v)), spacer(Math.max(0, total - last) * ROW_HEIGHT))
+    tbodyEl.replaceChildren(spacer(first * ROW_HEIGHT), ...visibleRows.slice(first, last).map(v => rowElement(frozen, v)), spacer(Math.max(0, total - last) * ROW_HEIGHT))
   }
 
   function rowElement(frozen: FrozenRun, { row, index }: Visible): HTMLTableRowElement {
@@ -264,7 +303,7 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
     const c = frozen.cases[row.coord.caseIndex]!
     const model = frozen.models[row.coord.modelIndex]!
     const text = row.status === 'error' ? (row.error ?? 'error') : responseText(row)
-    const tr = h('tr', { class: 'result-row' },
+    const tr = h('tr', { class: 'result-row', tabindex: 0, 'data-focus-key': `row:${index}` },
       h('td', { class: 'mono' }, c.label),
       multi ? h('td', { class: 'mono' }, model.id) : null,
       frozen.repeats > 1 ? h('td', { class: 'center' }, String(row.coord.repeat + 1)) : null,
@@ -273,11 +312,8 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
       h('td', { class: `result-long ${row.status === 'error' ? 'err-text' : ''}` }, text.length > 240 ? `${text.slice(0, 240)}…` : text),
       h('td', { class: 'center' }, formatUsd(row.costUsd ?? row.estimatedCostUsd)),
     )
-    // The row is the control: without this the answer, the reasoning and the
-    // exact request behind them were reachable only with a mouse.
-    tr.tabIndex = 0
-    tr.setAttribute('role', 'button')
-    tr.setAttribute('aria-label', `${c.label}, ${model.id}, ${statusLabel(row)}. Open the answer.`)
+    // Clicking or pressing Enter/Space on a row opens its detail. Keep the
+    // native row semantics so screen readers can still navigate table cells.
     tr.addEventListener('click', () => openDetail(frozen, row, index))
     tr.addEventListener('keydown', ev => {
       if (ev.key !== 'Enter' && ev.key !== ' ') return
@@ -291,12 +327,8 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
    * as bars, and a per-model table when the run has more than one model.
    * Rendered on every refresh, so it follows a run live. */
   function renderBreakdown(frozen: FrozenRun, allRows: number): void {
-    // Every refresh rebuilds this panel while a run is live, so where the
-    // keyboard was has to be read before the old controls are dropped.
-    const foldHadFocus = document.activeElement?.classList.contains('breakdown-fold') ?? false
-    breakdownBox.replaceChildren()
     breakdownBox.hidden = breakdownKey === null
-    if (breakdownKey === null) return
+    if (breakdownKey === null) { breakdownBody.replaceChildren(); return }
     const key = breakdownKey
     const isStatus = key === 'status'
     const name = isStatus ? 'Status' : key.slice('parsed:'.length)
@@ -305,21 +337,21 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
     const field = frozen.contract?.fields.find(f => f.name === name)
     const kind: FieldKind = isStatus ? 'categorical' : field ? (field.type === 'number' || field.type === 'integer' ? 'numeric' : 'categorical') : inferKind(items)
     const b = breakdown(items, kind, models, foldCase)
-    const close = h('button', { class: 'minibtn', type: 'button' }, 'Close')
-    close.addEventListener('click', () => { breakdownKey = null; renderTable(current()) })
     // The graph counts what it was given; this makes spellings of the same
     // answer count once. Offered where spelling can separate answers: an answer
     // column read as categories, not the status column or a numeric one.
-    const fold = !isStatus && kind === 'categorical'
-      ? h('button', { class: `minibtn breakdown-fold${foldCase ? ' active' : ''}`, type: 'button', 'aria-pressed': String(foldCase), title: 'Count “Civic”, “civic” and “civic.” as the same answer' }, 'Ignore case & punctuation')
-      : null
-    if (fold) fold.addEventListener('click', () => { foldCase = !foldCase; renderTable(current()) })
+    const canFold = !isStatus && kind === 'categorical'
+    if (canFold) {
+      if (!breakdownFold.isConnected) breakdownHead.insertBefore(breakdownFold, breakdownClose)
+      breakdownFold.className = `minibtn breakdown-fold${foldCase ? ' active' : ''}`
+      breakdownFold.setAttribute('aria-pressed', String(foldCase))
+    } else breakdownFold.remove()
     const filtered = visibleRows.length !== allRows
-    breakdownBox.append(h('div', { class: 'breakdown-head' }, h('strong', {}, name),
-      h('span', { class: 'muted small' }, `${b.answered.toLocaleString()} of ${b.total.toLocaleString()} calls${filtered ? ' shown (filters apply)' : ''} have an answer`), fold, close))
-    if (foldHadFocus) fold?.focus()
-    if (b.stats) breakdownBox.append(h('p', { class: 'breakdown-stats' }, `min ${formatNumber(b.stats.min)} · median ${formatNumber(b.stats.median)} · mean ${formatNumber(b.stats.mean)} · max ${formatNumber(b.stats.max)}`))
-    if (b.answered === 0) { breakdownBox.append(h('p', { class: 'muted small' }, 'Nothing has come back yet.')); return }
+    breakdownTitle.textContent = name
+    breakdownMeta.textContent = `${b.answered.toLocaleString()} of ${b.total.toLocaleString()} calls${filtered ? ' shown (filters apply)' : ''} have an answer`
+    const body: (Node | string)[] = []
+    if (b.stats) body.push(h('p', { class: 'breakdown-stats' }, `min ${formatNumber(b.stats.min)} · median ${formatNumber(b.stats.median)} · mean ${formatNumber(b.stats.mean)} · max ${formatNumber(b.stats.max)}`))
+    if (b.answered === 0) { body.push(h('p', { class: 'muted small' }, 'Nothing has come back yet.')); breakdownBody.replaceChildren(...body); return }
     const most = Math.max(1, ...b.values.map(v => v.count))
     const denominator = b.values.reduce((s, v) => s + v.count, 0) || 1
     const list = h('div', { class: 'bar-list' })
@@ -328,16 +360,17 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
       fill.style.width = `${(v.count / most) * 100}%`
       list.append(h('span', { class: 'bar-label', title: v.value }, v.value), h('span', { class: 'bar-count' }, v.count.toLocaleString()), h('span', { class: 'bar-pct' }, `${Math.round((v.count / denominator) * 100)}%`), h('div', { class: 'bar' }, fill))
     }
-    breakdownBox.append(list)
+    body.push(list)
     if (models.length > 1) {
       const numeric = b.kind === 'numeric'
-      const table = h('table', { class: 'grid-table breakdown-matrix' },
+      const matrix = h('table', { class: 'grid-table breakdown-matrix' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Model'), h('th', { class: 'center' }, 'n'), ...(numeric ? [h('th', { class: 'center' }, 'median'), h('th', { class: 'center' }, 'mean')] : []), ...b.values.map(v => h('th', { class: 'center', title: v.value }, v.value.length > 18 ? `${v.value.slice(0, 17)}…` : v.value)))),
         h('tbody', {}, ...b.byModel.map(m => h('tr', {}, h('td', { class: 'mono' }, m.model), h('td', { class: 'center' }, String(m.answered)),
           ...(numeric ? [h('td', { class: 'center' }, m.median === undefined ? '' : formatNumber(m.median)), h('td', { class: 'center' }, m.mean === undefined ? '' : formatNumber(m.mean))] : []),
           ...m.counts.map(c => h('td', { class: 'center' }, c ? String(c) : ''))))))
-      breakdownBox.append(table)
+      body.push(matrix)
     }
+    breakdownBody.replaceChildren(...body)
   }
 
   function openDetail(frozen: FrozenRun, row: CallRow, index: number): void {
@@ -424,9 +457,13 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
     progress.title = `${done} of ${total} done`
   }
 
+  let wasRunning = false
+
   function refresh(data: AppData): void {
     const { frozen, running, paused, rows, statusLine, sourceRows } = data.session
     if (!running) followLive = true
+    if (wasRunning && !running) tableWrap.scrollTop = 0
+    wasRunning = running
     renderTally(data)
     status.textContent = statusLine
     pause.hidden = !running || paused

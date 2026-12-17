@@ -54,7 +54,10 @@ function isoDateTime(value: Date): string {
   // 13:45:04.999. Round to the second the sheet displays rather than carry
   // that noise into a prompt.
   const at = new Date(Math.round(value.getTime() / 1000) * 1000)
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
+  const time = `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
+  // A time-only cell has no date; SheetJS gives it the 1899-12-30 epoch.
+  if (at.getFullYear() === 1899 && at.getMonth() === 11 && at.getDate() === 30) return time
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${time}`
 }
 
 export function parseJsonRows(text: string, filename: string): SheetData {

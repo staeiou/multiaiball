@@ -14,12 +14,12 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test tests/e2e/app.spec.ts tests/e2e/providers.spec.ts",
-    "test:e2e:live": "playwright test tests/e2e/live.spec.ts",
+    "test:e2e": "playwright test --grep-invert @live",
+    "test:e2e:live": "playwright test --grep @live",
     "test:e2e:all": "playwright test",
     "stub": "node dev/stub-server.mjs",
     "sync:models-dev": "node scripts/sync-models-dev.mjs",
-    "check": "tsc --noEmit && vitest run && playwright test tests/e2e/app.spec.ts tests/e2e/providers.spec.ts",
+    "check": "npm run typecheck && npm test && npm run test:e2e",
     "probe": "MULTIAIBALL_LIVE_PROBE=1 vitest run --config scripts/probe/vitest.config.ts"
   },
   "dependencies": {

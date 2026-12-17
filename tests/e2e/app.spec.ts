@@ -26,6 +26,8 @@ async function pickModel(page: Page, id: string): Promise<void> {
 }
 
 async function runAndWait(page: Page, calls: number): Promise<void> {
+  await expect(page.locator('.wizard-bar .run-button')).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('.wizard-bar button.wizard-next')).toBeHidden()
   await expect(page.locator('button.run-button')).toBeEnabled({ timeout: 15_000 })
   await page.click('button.run-button')
   await expect(page.locator('.step.active h2')).toHaveText('Results')
@@ -70,7 +72,7 @@ test.describe('one question', () => {
     await next(page)
     await page.fill('textarea[data-field="prompt"]', 'Hello {{name}}')
     await expect(page.locator('button.wizard-next')).toBeDisabled()
-    await expect(page.locator('.wizard-buttons .wizard-blocker')).toContainText('{{name}}')
+    await expect(page.locator('.wizard-bar .wizard-blocker')).toContainText('{{name}}')
   })
 
   test('a dead endpoint blocks advancing past the models screen', async ({ page }) => {
@@ -189,7 +191,7 @@ test.describe('a spreadsheet', () => {
     await expect(page.locator('.data-preview .sheet-table tbody tr')).toHaveCount(5)
     // Two notices share the class (draft and sheet); the sheet one is the visible one here.
     await expect(page.locator('.sheet-section .restored-sheet-notice')).toContainText('restored from a previous visit')
-    await page.click('.sheet-section .restored-sheet-notice button:has-text("Clear it")')
+    await page.click('.sheet-section button:has-text("Clear spreadsheet")')
     await expect(page.locator('.sheet-section .restored-sheet-notice')).toBeHidden()
     await expect(page.locator('.data-preview .sheet-table')).toHaveCount(0)
     await expect(page.locator('button.wizard-next')).toBeDisabled()

@@ -35,10 +35,10 @@ jobs:
         run: npm ci
 
       # The unit suite includes the Python parity check (the bundle's runtime
-      # must build the same request bodies as the browser); it needs the
-      # runtime's own requirements plus json_repair for the parser twin.
+      # must build the same request bodies as the browser), so it installs the
+      # same requirements dev machines use.
       - name: Install the bundle runtime's Python requirements
-        run: python3 -m pip install --quiet httpx aiometer aiolimiter tenacity tqdm aiosqlite json_repair
+        run: python3 -m pip install --quiet -r requirements-dev.txt
 
       - name: Typecheck, unit tests, build
         run: |

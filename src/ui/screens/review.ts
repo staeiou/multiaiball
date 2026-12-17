@@ -15,17 +15,12 @@ import { canRun } from '../model'
 import type { AppData, Store } from '../store'
 import type { Screen } from './screen'
 
-export function buildReviewScreen(_store: Store, actions: Actions): Screen {
+export function buildReviewScreen(_store: Store, actions: Actions, run: HTMLButtonElement): Screen {
   const summary = h('div', { class: 'review-summary' })
   const models = h('div', { class: 'review-models' })
-  const run = h('button', { class: 'btn primary run-button review-run', type: 'button' }, 'Run it')
-  const why = h('span', { class: 'muted small' })
   const el = h('section', { class: 'card stage-card review-stage' },
     h('div', { class: 'stage-heading' }, h('h2', {}, 'Check & run'), h('p', {}, 'Nothing has been sent yet. Below is exactly what will be, so you can check before spending anything.')),
     summary,
-    // The button sits above the per-model details: with hundreds of models
-    // those run for screens, and the summary already says what will be spent.
-    h('div', { class: 'review-action' }, run, why),
     models,
   )
   let frozen: FrozenRun | null = null
@@ -36,7 +31,6 @@ export function buildReviewScreen(_store: Store, actions: Actions): Screen {
   async function refreshFrozen(data: AppData): Promise<void> {
     const gate = canRun(data)
     run.disabled = !gate.ok || data.session.running
-    why.textContent = gate.ok ? '' : gate.why
     if (!gate.ok) { summary.replaceChildren(h('p', { class: 'muted' }, 'Finish the earlier steps first: ' + gate.why)); models.replaceChildren(); return }
     if (freezing) return
     freezing = true
