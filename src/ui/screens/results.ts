@@ -256,7 +256,7 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
     if (nextHeaderKey !== headerKey) {
       headerKey = nextHeaderKey
       thead.replaceChildren(h('tr', {}, th('case', 'Case'), multi ? th('model', 'Model') : null, frozen.repeats > 1 ? th('repeat', 'Rep', { center: true }) : null, th('status', 'Status', { center: true, breakdown: true }),
-        ...visibleColumns.map(c => th(`parsed:${c}`, c, { breakdown: true })), th('response', 'Response'), th('cost', 'Cost', { center: true })))
+        ...visibleColumns.map(c => th(`parsed:${c}`, c, { breakdown: true })), th('response', 'Response', { breakdown: true }), th('cost', 'Cost', { center: true })))
     }
     facts.textContent = `${visibleRows.length.toLocaleString()} of ${rows.length.toLocaleString()} calls match`
     facts.hidden = visibleRows.length === rows.length
@@ -331,11 +331,14 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
     if (breakdownKey === null) { breakdownBody.replaceChildren(); return }
     const key = breakdownKey
     const isStatus = key === 'status'
-    const name = isStatus ? 'Status' : key.slice('parsed:'.length)
+    const isResponse = key === 'response'
+    const name = isStatus ? 'Status' : isResponse ? 'Response' : key.slice('parsed:'.length)
     const models = frozen.models.map(m => m.id)
-    const items = visibleRows.map(({ row }) => ({ model: models[row.coord.modelIndex]!, value: isStatus ? statusLabel(row) : row.status === 'ok' ? parsedValue(row, name) : null }))
-    const field = frozen.contract?.fields.find(f => f.name === name)
-    const kind: FieldKind = isStatus ? 'categorical' : field ? (field.type === 'number' || field.type === 'integer' ? 'numeric' : 'categorical') : inferKind(items)
+    // Raw response text counts the same way as an answer column: only calls
+    // that succeeded have an answer; errors and blanks are unanswered.
+    const items = visibleRows.map(({ row }) => ({ model: models[row.coord.modelIndex]!, value: isStatus ? statusLabel(row) : isResponse ? (row.status === 'ok' ? responseText(row) : null) : row.status === 'ok' ? parsedValue(row, name) : null }))
+    const field = isResponse ? undefined : frozen.contract?.fields.find(f => f.name === name)
+    const kind: FieldKind = isStatus || isResponse ? 'categorical' : field ? (field.type === 'number' || field.type === 'integer' ? 'numeric' : 'categorical') : inferKind(items)
     const b = breakdown(items, kind, models, foldCase)
     // The graph counts what it was given; this makes spellings of the same
     // answer count once. Offered where spelling can separate answers: an answer

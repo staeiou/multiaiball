@@ -57,6 +57,9 @@ def system_channel(run_def, bindings):
 def models_from(experiment):
     run_def = experiment["run"]
     env = experiment.get("apiKeyEnv", {})
+    # Older experiment files predate apiKeyRequired; every listed provider
+    # needed a key then, so that is the safe default.
+    required = set(experiment.get("apiKeyRequired", env.keys()))
     models = []
     for index, model in enumerate(run_def["models"]):
         extract, reasoning = EXTRACT_PATHS[shape_of(model)]
@@ -67,6 +70,7 @@ def models_from(experiment):
             "display_name": model["id"],
             "provider": model["provider"],
             "api_key_env": env.get(model["provider"]),
+            "api_key_required": model["provider"] in required,
             "url": model["url"],
             "headers": model["headers"],
             "body": model["body"],

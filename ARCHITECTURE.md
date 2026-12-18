@@ -88,6 +88,7 @@ questions the catalogs cannot.
 - `run.test.ts`: the string `fetch` receives is `renderCall(...).bodyString`, and its SHA-256 is on the row.
 - `py.test.ts`: Python's `body_for(index)` equals the browser's body after canonical JSON for every coordinate, and task counts match. It skips only when python3 or a runtime dependency is missing; a broken runtime import fails.
 - `parsers-python.test.ts`: the Python parser twin passes the same corpus.
+- `py-bundle.test.ts`: extracts `buildBundleZip()`, checks the runtime file list matches the package on disk, and runs the extracted bundle against a local HTTP server keyless and with a custom key, checking request headers, parsed output, and numeric context columns.
 - `tests/e2e/app.spec.ts`: nineteen flows against `dev/stub-server.mjs`; `tests/e2e/providers.spec.ts`: OpenAI, Anthropic and OpenRouter mocked at the network edge with their real catalog shapes (`tests/e2e/fixtures/catalogs.ts`), checking guidance, the check screen and each wire shape.
 - `tests/e2e/focus-nav.spec.ts`: controls keep keyboard focus across store updates; a finished run stays reachable after editing; replacing a sheet keeps custom prompt/answer format and visited-step reach; Start over and Clear spreadsheet reset reach.
 - `tests/e2e/breakdown-fold.spec.ts`: the breakdown fold toggle merges counts and is not offered on numeric or status columns.

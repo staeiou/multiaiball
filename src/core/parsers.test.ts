@@ -100,6 +100,12 @@ describe('whole-column typing', () => {
     expect(coerceCell('no', 'boolean')).toBe(false)
     expect(coerceCell('maybe', 'boolean')).toBeNull()
   })
+
+  it('keeps numeric 0/1 as numbers, not booleans', () => {
+    expect(inferColumnType(['0', '1'])).toBe('number')
+    expect(coerceCell('0', 'number')).toBe(0)
+    expect(coerceCell('1', 'number')).toBe(1)
+  })
 })
 
 describe('regex built-ins', () => {

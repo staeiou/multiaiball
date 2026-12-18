@@ -228,3 +228,12 @@ C. A guided one-question-per-screen wizard of ten steps. Most hand-holding; also
 - Results controls: run controls and exports share one wrapping toolbar and filters are a wrapping flex row (search grows; status and model share a row on phones instead of each taking a full row on desktop/phone).
 - Live results updates now keep the table and header in place and rebuild only tbody rows and changed header content, so sort/breakdown buttons persist across row completions and a click cannot fall between mousedown and mouseup. Breakdown head controls (Close / Ignore case & punctuation) are persistent elements too. Breakdown opening and header persistence during a live run are covered in `focus-nav.spec.ts`.
 - Scroll position resets to the top when a run finishes (the previous DOM rebuild did this implicitly; stable tables need it explicitly).
+- The **Response** column now has the breakdown button like Status and answer columns: raw response text over the rows shown is counted categorically (successful calls only; errors and blanks are unanswered), with the same ignore case & punctuation fold. E2e coverage in `breakdown-fold.spec.ts`.
+
+## 2026-12-17 (d): Python bundle export fixes and round-trip test
+
+- `experiment.json` now carries `apiKeyRequired` (provider ids whose env var must be set); the runtime still reads `apiKeyEnv` when an optional custom key is present, but `check_api_keys` no longer demands `CUSTOM_API_KEY` for keyless endpoints. Older experiment files without the field keep the old all-required behavior.
+- Whole-column boolean inference in both the TS core and Python twin now recognizes only true/false/yes/no words, not numeric `0`/`1` strings. Context columns stored as SQLite TEXT (notably `ordinal`) therefore export as numbers (`0`) instead of booleans (`false`).
+- New `src/core/py-bundle.test.ts` extracts a real `buildBundleZip()`, verifies the runtime file list matches the package directory, and executes the extracted `experiment.py` against a local HTTP server both keyless and with `CUSTOM_API_KEY`; it checks request headers, parsed columns, and numeric ordinals. Requires the same python3 + runtime dependencies as the parity test.
+
+**Verified.** `npm test` 15 files / 139 tests passed, including the new bundle round-trip test; `npm run typecheck` and `npm run build` clean.

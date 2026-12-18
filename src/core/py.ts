@@ -19,8 +19,11 @@ export interface ExperimentJson {
   version: 1
   name: string
   run: Omit<FrozenRun, 'cases'> & { casesFile: string; caseCount: number }
-  /** provider id -> environment variable holding its key. */
+  /** provider id -> environment variable holding its key (read when set). */
   apiKeyEnv: Record<string, string>
+  /** Provider ids whose environment variable must be set before running;
+   * custom endpoints run without one, like they do in the browser. */
+  apiKeyRequired: string[]
   parser: ReturnType<typeof builtinParserById> | null
   parserCorpus: typeof corpus.cases | null
 }
@@ -34,6 +37,7 @@ export function generateExperimentJson(run: FrozenRun, name: string): Experiment
     name,
     run: { ...rest, casesFile: 'cases.csv', caseCount: cases.length },
     apiKeyEnv: Object.fromEntries(PRESETS.map(p => [p.id, p.auth.envVar])),
+    apiKeyRequired: PRESETS.filter(p => p.keyRequired).map(p => p.id),
     parser: parser ? { ...parser, unstackJson: parser.id === 'json-unstack' } as typeof parser : null,
     parserCorpus: parser?.kind === 'json' ? corpus.cases : null,
   }

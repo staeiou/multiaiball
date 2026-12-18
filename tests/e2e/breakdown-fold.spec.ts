@@ -80,4 +80,15 @@ test('ignoring case and punctuation merges the spellings in the breakdown graph'
   // Status is app-generated text: no fold button either.
   await page.click('.final-table thead th:has-text("Status") .th-breakdown')
   await expect(page.locator('.breakdown-box .breakdown-fold')).toHaveCount(0)
+
+  // The raw Response column gets a breakdown too, with the fold control offered.
+  await page.click('.final-table thead th:has-text("Response") .th-breakdown')
+  await expect(page.locator('.breakdown-box strong')).toHaveText('Response')
+  await expect(page.locator('.breakdown-box .bar-count')).toHaveText(['1', '1'])
+  const responseFold = page.locator('.breakdown-box .breakdown-fold')
+  await expect(responseFold).toHaveCount(1)
+  await expect(responseFold).toHaveAttribute('aria-pressed', 'true')
+  await responseFold.click()
+  await expect(responseFold).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.breakdown-box .bar-label')).toHaveCount(2)
 })

@@ -170,8 +170,8 @@ export function extractUnstackCell(
 
 // --- whole-column typing (mirrors the Python twin's export decision) ---------
 
-const BOOL_TRUE = new Set(['true', 'yes', '1'])
-const BOOL_FALSE = new Set(['false', 'no', '0'])
+const BOOL_TRUE = new Set(['true', 'yes'])
+const BOOL_FALSE = new Set(['false', 'no'])
 const PLAIN_DECIMAL = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/
 
 export type ColumnType = 'string' | 'number' | 'boolean' | 'json'

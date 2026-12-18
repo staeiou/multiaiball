@@ -70,8 +70,8 @@ def apply_parser(content, parser, namespace=None):
 # separate whole-column decision applied at export, mirroring the app: numeric
 # strings count only in canonical form, so identifiers like "07030" stay text.
 
-_BOOL_TRUE = {"true", "yes", "1"}
-_BOOL_FALSE = {"false", "no", "0"}
+_BOOL_TRUE = {"true", "yes"}
+_BOOL_FALSE = {"false", "no"}
 _PLAIN_DECIMAL = re.compile(r"^-?(?:0|[1-9]\d*)(?:\.\d+)?$")
 
 

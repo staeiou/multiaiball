@@ -72,7 +72,8 @@ def check_api_keys(models):
     keyless = []
     for model in models:
         env_var = model.get("api_key_env")
-        (needed.setdefault(env_var, []).append(model["name"]) if env_var
+        (needed.setdefault(env_var, []).append(model["name"])
+         if env_var and model.get("api_key_required", True)
          else keyless.append(model["name"]))
 
     missing = [name for name in sorted(needed) if not os.getenv(name)]

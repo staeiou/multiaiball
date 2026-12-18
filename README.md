@@ -44,7 +44,7 @@ Ask for specific fields and each becomes a column: one choice from a list, free 
 
 ## The Python bundle
 
-Every run can be downloaded as a zip: `experiment.json` (the frozen run: templates, the compiled examples and format instructions, every model's request body with its parameters already placed, retries), `cases.csv` (the rows that were run, with only the columns the templates use), `experiment.py` (ten lines), and a small runtime. `pip install -r requirements.txt && python experiment.py` sends the same request bodies the browser sent, substituting each row into the same skeleton, with API keys read from the environment. The app's test suite checks that the Python bundle builds byte-for-byte the same request bodies as the browser for every case of a run. What is reproduced is the requests; models are not deterministic, so the answers may differ.
+Every run can be downloaded as a zip: `experiment.json` (the frozen run: templates, the compiled examples and format instructions, every model's request body with its parameters already placed, retries), `cases.csv` (the rows that were run, with only the columns the templates use), `experiment.py` (ten lines), and a small runtime. `pip install -r requirements.txt && python experiment.py` sends the same request bodies the browser sent, substituting each row into the same skeleton, with API keys read from the environment (required only for providers that need one; custom endpoints run keyless, as in the browser). The app's test suite checks that the Python bundle builds byte-for-byte the same request bodies as the browser for every case of a run. What is reproduced is the requests; models are not deterministic, so the answers may differ.
 
 ## Privacy
 
