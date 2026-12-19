@@ -31,6 +31,11 @@ export function buildReviewScreen(_store: Store, actions: Actions, run: HTMLButt
   async function refreshFrozen(data: AppData): Promise<void> {
     const gate = canRun(data)
     run.disabled = !gate.ok || data.session.running
+    if (data.session.running) {
+      summary.replaceChildren(h('p', { class: 'muted' }, 'A run is in progress. Open Results to watch it, or pause or cancel it there before starting another.'))
+      models.replaceChildren()
+      return
+    }
     if (!gate.ok) { summary.replaceChildren(h('p', { class: 'muted' }, 'Finish the earlier steps first: ' + gate.why)); models.replaceChildren(); return }
     if (freezing) return
     freezing = true

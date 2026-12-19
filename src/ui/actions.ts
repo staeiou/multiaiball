@@ -14,6 +14,7 @@ import { presetById } from '../core/providers/presets'
 import { buildBundleZip, ZIP_MIME } from '../core/py'
 import { sha256Hex } from '../core/render'
 import { RunController, pendingRows } from '../core/run'
+import type { RunOutcome } from '../core/run'
 import { appendRow, clearCurrentSheet, deleteRun, listRuns, loadCurrentSheet, loadRun, newRunId, saveCurrentSheet, saveRun } from '../core/runstore'
 import { countTokens } from '../core/tokenizer'
 import type { CallRow, FrozenRun } from '../core/types'
@@ -243,23 +244,32 @@ export class Actions {
     })
   }
 
+  private launching = false
+
   async run(): Promise<void> {
-    if (this.store.session.running) return
-    const frozen = await this.freeze()
-    const runId = newRunId()
-    const { rows: sourceRows, columns: sourceColumns } = currentRows({ state: this.store.state, session: this.store.session })
-    const isSheet = this.store.state.flow === 'sheet'
-    this.store.update(d => {
-      d.session.runId = runId
-      d.state.lastRunId = runId
-      d.session.frozen = frozen
-      d.session.rows = pendingRows(frozen)
-      d.session.sourceRows = isSheet ? sourceRows : null
-      d.session.sourceColumns = isSheet ? sourceColumns : null
-    })
-    await saveRun({ id: runId, createdAt: frozen.frozenAt, label: runLabel(frozen), frozen, sourceRows: isSheet ? sourceRows : undefined, sourceColumns: isSheet ? sourceColumns : undefined })
-    this.nav.goTo(6)
-    await this.execute(frozen, runId)
+    if (this.store.session.running || this.launching) return
+    this.launching = true
+    let frozen: FrozenRun
+    try {
+      frozen = await this.freeze()
+      const runId = newRunId()
+      const { rows: sourceRows, columns: sourceColumns } = currentRows({ state: this.store.state, session: this.store.session })
+      const isSheet = this.store.state.flow === 'sheet'
+      this.store.update(d => {
+        d.session.runId = runId
+        d.state.lastRunId = runId
+        d.session.frozen = frozen
+        d.session.rows = pendingRows(frozen)
+        d.session.sourceRows = isSheet ? sourceRows : null
+        d.session.sourceColumns = isSheet ? sourceColumns : null
+      })
+      await saveRun({ id: runId, createdAt: frozen.frozenAt, label: runLabel(frozen), frozen, sourceRows: isSheet ? sourceRows : undefined, sourceColumns: isSheet ? sourceColumns : undefined })
+      this.nav.goTo(6)
+      this.launching = false
+      await this.execute(frozen, runId)
+    } finally {
+      this.launching = false
+    }
   }
 
   private async execute(frozen: FrozenRun, runId: string, indices?: number[]): Promise<void> {
@@ -284,8 +294,16 @@ export class Actions {
     // Resume keeps the rows already completed.
     this.controller.seed(this.store.session.rows)
     this.store.update(d => { d.session.running = true; d.session.paused = false; d.session.statusLine = `Running ${done}/${total}`; d.session.runStartedAt = Date.now(); d.session.runDoneAtStart = done })
-    const outcome = await this.controller.start(indices)
-    this.controller = null
+    let outcome: RunOutcome
+    try {
+      outcome = await this.controller.start(indices)
+    } catch (error) {
+      console.error(error)
+      this.store.update(d => { d.session.running = false; d.session.paused = false; d.session.statusLine = `Stopped: ${error instanceof Error ? error.message : String(error)}` })
+      return
+    } finally {
+      this.controller = null
+    }
     const ok = outcome.rows.filter(r => r.status === 'ok').length
     const failed = outcome.rows.filter(r => r.status === 'error').length
     const cost = outcome.rows.reduce((sum, r) => sum + (r.costUsd ?? 0), 0)

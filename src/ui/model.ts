@@ -173,7 +173,10 @@ export function stageGate(step: number, data: AppData): Gate {
   else if (step === STEP.instructions) own = instructionProblems(data)
   else if (step === STEP.format) own = contractOk ? [] : ['Fix the answer-format problems']
   else if (step === STEP.models) own = modelBlockers
-  else if (step === STEP.review) own = [...dataProblems(data), ...instructionProblems(data), ...(contractOk ? [] : ['Fix the answer-format problems']), ...modelBlockers]
+  else if (step === STEP.review) {
+    own = [...dataProblems(data), ...instructionProblems(data), ...(contractOk ? [] : ['Fix the answer-format problems']), ...modelBlockers]
+    if (session.running) own.push('A run is in progress — wait for it, or pause or cancel it on Results')
+  }
   return { ok: own.length === 0, why: own.join(' · ') }
 }
 

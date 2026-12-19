@@ -237,3 +237,11 @@ C. A guided one-question-per-screen wizard of ten steps. Most hand-holding; also
 - New `src/core/py-bundle.test.ts` extracts a real `buildBundleZip()`, verifies the runtime file list matches the package directory, and executes the extracted `experiment.py` against a local HTTP server both keyless and with `CUSTOM_API_KEY`; it checks request headers, parsed columns, and numeric ordinals. Requires the same python3 + runtime dependencies as the parity test.
 
 **Verified.** `npm test` 15 files / 139 tests passed, including the new bundle round-trip test; `npm run typecheck` and `npm run build` clean.
+
+## 2026-12-18: silent greyed Run button between stages 6 and 7
+
+- `run.disabled` is set only in `review.refreshFrozen` as `!gate.ok || session.running`. With no blocker text shown, `gate.ok` was true, so `session.running` was the cause: either a run was still going in the background after the user navigated back, or `execute()` threw before clearing the flag.
+- Added `session.running` to the review gate's reason (“A run is in progress — wait for it, or pause or cancel it on Results”), and the review summary says the same, so the button never greys silently.
+- `Actions.execute` now catches controller errors, logs them, clears `running`/`paused`, and writes a `Stopped: …` status instead of leaving `running` stuck forever.
+- `Actions.run` now guards against overlapping launches during its async freeze/save window (`launching` flag), so a double click cannot start two runs.
+- E2e: extended the post-run prompt-edit test to verify Check & run re-enables Run, and added a test that navigating back to Check & run during a slow run shows the reason and re-enables Run when it finishes.
