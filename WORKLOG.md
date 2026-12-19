@@ -245,3 +245,4 @@ C. A guided one-question-per-screen wizard of ten steps. Most hand-holding; also
 - `Actions.execute` now catches controller errors, logs them, clears `running`/`paused`, and writes a `Stopped: …` status instead of leaving `running` stuck forever.
 - `Actions.run` now guards against overlapping launches during its async freeze/save window (`launching` flag), so a double click cannot start two runs.
 - E2e: extended the post-run prompt-edit test to verify Check & run re-enables Run, and added a test that navigating back to Check & run during a slow run shows the reason and re-enables Run when it finishes.
+- The breakdown's **Ignore case & punctuation** toggle now starts enabled (`foldCase = true`), still toggleable off per session; updated `breakdown-fold.spec.ts` accordingly.

@@ -53,23 +53,24 @@ test('ignoring case and punctuation merges the spellings in the breakdown graph'
   await expect(page.locator('.status-line')).toContainText('Done', { timeout: 30_000 })
 
   await page.click('.final-table thead th:has-text("frame") .th-breakdown')
-  await expect(page.locator('.breakdown-box .bar-label')).toHaveText(['civic', ' CIVIC.'])
-  await expect(page.locator('.breakdown-box .bar-count')).toHaveText(['1', '1'])
-
   const fold = page.locator('.breakdown-box .breakdown-fold')
-  await expect(fold).toHaveAttribute('aria-pressed', 'false')
-  await fold.click()
+  await expect(fold).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.breakdown-box .bar-label')).toHaveText(['civic'])
   await expect(page.locator('.breakdown-box .bar-count')).toHaveText(['2'])
-  await expect(fold).toHaveAttribute('aria-pressed', 'true')
+
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.breakdown-box .bar-label')).toHaveText(['civic', ' CIVIC.'])
+  await expect(page.locator('.breakdown-box .bar-count')).toHaveText(['1', '1'])
 
   // Keyboard: pressing it keeps the keyboard on it.
   await fold.focus()
   await page.keyboard.press('Enter')
   await expect(page.locator('.breakdown-box .breakdown-fold')).toBeFocused()
-  await expect(page.locator('.breakdown-box .bar-label')).toHaveText(['civic', ' CIVIC.'])
-  await page.keyboard.press('Enter')
   await expect(page.locator('.breakdown-box .bar-label')).toHaveText(['civic'])
+  await expect(fold).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.breakdown-box .bar-label')).toHaveText(['civic', ' CIVIC.'])
   await expect(fold).toBeFocused()
 
   // A numeric column gets bins, so no fold button there.
@@ -87,8 +88,8 @@ test('ignoring case and punctuation merges the spellings in the breakdown graph'
   await expect(page.locator('.breakdown-box .bar-count')).toHaveText(['1', '1'])
   const responseFold = page.locator('.breakdown-box .breakdown-fold')
   await expect(responseFold).toHaveCount(1)
-  await expect(responseFold).toHaveAttribute('aria-pressed', 'true')
-  await responseFold.click()
   await expect(responseFold).toHaveAttribute('aria-pressed', 'false')
+  await responseFold.click()
+  await expect(responseFold).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.breakdown-box .bar-label')).toHaveCount(2)
 })

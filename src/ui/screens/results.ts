@@ -56,10 +56,10 @@ export function buildResultsScreen(store: Store, actions: Actions): Screen {
   let breakdownKey: string | null = null
   // Whether the breakdown graph ignores case and punctuation. A way of looking,
   // like the sort: in the closure, never in the run.
-  let foldCase = false
+  let foldCase = true
   const breakdownTitle = h('strong')
   const breakdownMeta = h('span', { class: 'muted small' })
-  const breakdownFold = h('button', { class: 'minibtn breakdown-fold', 'data-focus-key': 'breakdown-fold', type: 'button', 'aria-pressed': 'false', title: 'Count “Civic”, “civic” and “civic.” as the same answer' }, 'Ignore case & punctuation')
+  const breakdownFold = h('button', { class: 'minibtn breakdown-fold active', 'data-focus-key': 'breakdown-fold', type: 'button', 'aria-pressed': 'true', title: 'Count “Civic”, “civic” and “civic.” as the same answer' }, 'Ignore case & punctuation')
   const breakdownClose = h('button', { class: 'minibtn', 'data-focus-key': 'breakdown-close', type: 'button' }, 'Close')
   const breakdownBody = h('div')
   const breakdownHead = h('div', { class: 'breakdown-head' }, breakdownTitle, breakdownMeta, breakdownFold, breakdownClose)
